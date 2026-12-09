@@ -12,12 +12,12 @@
     0.3671875
   ],
   "eyeLCenter": [
-    0.5690740740740741,
-    0.2507552083333333
+    0.5590277777777778,
+    0.2513020833333333
   ],
   "eyeRCenter": [
-    0.4406712962962963,
-    0.2614930555555556
+    0.453125,
+    0.2573784722222222
   ],
   "mouthCenter": [
     0.5104166666666666,
@@ -36,7 +36,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/punk/parts/back_hair.png?v=20261209v4",
+      "src": "./models/punk/parts/back_hair.png?v=20261209v5",
       "bounds": {
         "x": 24,
         "y": 6,
@@ -58,7 +58,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/arm_R.png?v=20261209v4",
+      "src": "./models/punk/parts/arm_R.png?v=20261209v5",
       "bounds": {
         "x": 14,
         "y": 423,
@@ -80,7 +80,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/arm_L.png?v=20261209v4",
+      "src": "./models/punk/parts/arm_L.png?v=20261209v5",
       "bounds": {
         "x": 522,
         "y": 422,
@@ -102,7 +102,7 @@
       ],
       "meshCols": 16,
       "meshRows": 36,
-      "src": "./models/punk/parts/body_inner.png?v=20261209v4",
+      "src": "./models/punk/parts/body_inner.png?v=20261209v5",
       "bounds": {
         "x": 221,
         "y": 351,
@@ -125,7 +125,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "body_inner",
-      "src": "./models/punk/parts/neck_shadow.png?v=20261209v4",
+      "src": "./models/punk/parts/neck_shadow.png?v=20261209v5",
       "bounds": {
         "x": 399,
         "y": 388,
@@ -147,7 +147,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/punk/parts/skirt_pleated.png?v=20261209v4",
+      "src": "./models/punk/parts/skirt_pleated.png?v=20261209v5",
       "bounds": {
         "x": 181,
         "y": 727,
@@ -169,7 +169,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/punk/parts/jacket_torso.png?v=20261209v4",
+      "src": "./models/punk/parts/jacket_torso.png?v=20261209v5",
       "bounds": {
         "x": 236,
         "y": 380,
@@ -191,7 +191,7 @@
       ],
       "meshCols": 8,
       "meshRows": 10,
-      "src": "./models/punk/parts/hip_pouch_ribbon_L.png?v=20261209v4",
+      "src": "./models/punk/parts/hip_pouch_ribbon_L.png?v=20261209v5",
       "bounds": {
         "x": 197,
         "y": 957,
@@ -213,7 +213,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/punk/parts/ear_R.png?v=20261209v4",
+      "src": "./models/punk/parts/ear_R.png?v=20261209v5",
       "bounds": {
         "x": 310,
         "y": 298,
@@ -235,7 +235,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/punk/parts/ear_L.png?v=20261209v4",
+      "src": "./models/punk/parts/ear_L.png?v=20261209v5",
       "bounds": {
         "x": 516,
         "y": 277,
@@ -257,7 +257,7 @@
       ],
       "meshCols": 14,
       "meshRows": 14,
-      "src": "./models/punk/parts/face_base.png?v=20261209v4",
+      "src": "./models/punk/parts/face_base.png?v=20261209v5",
       "bounds": {
         "x": 323,
         "y": 126,
@@ -279,7 +279,7 @@
       ],
       "meshCols": 2,
       "meshRows": 2,
-      "src": "./models/punk/parts/nose.png?v=20261209v4",
+      "src": "./models/punk/parts/nose.png?v=20261209v5",
       "bounds": {
         "x": 432,
         "y": 316,
@@ -296,14 +296,14 @@
       "group": "face",
       "zIndex": 17,
       "pivot": [
-        0.4406712962962963,
-        0.2614930555555556
+        0.453125,
+        0.2573784722222222
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_sclera.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_R_sclera.png?v=20261209v5",
       "bounds": {
-        "x": 346,
+        "x": 348,
         "y": 278,
         "w": 71,
         "h": 48
@@ -318,14 +318,14 @@
       "group": "face",
       "zIndex": 18,
       "pivot": [
-        0.5690740740740741,
-        0.2507552083333333
+        0.5590277777777778,
+        0.2513020833333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_sclera.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_L_sclera.png?v=20261209v5",
       "bounds": {
-        "x": 459,
+        "x": 457,
         "y": 265,
         "w": 66,
         "h": 49
@@ -340,16 +340,16 @@
       "group": "face",
       "zIndex": 19,
       "pivot": [
-        0.4406712962962963,
-        0.2614930555555556
+        0.453125,
+        0.2573784722222222
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_iris.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_R_iris.png?v=20261209v5",
       "bounds": {
-        "x": 361,
-        "y": 277,
+        "x": 372,
+        "y": 272,
         "w": 40,
         "h": 50
       },
@@ -363,15 +363,15 @@
       "group": "face",
       "zIndex": 20,
       "pivot": [
-        0.5690740740740741,
-        0.2507552083333333
+        0.5590277777777778,
+        0.2513020833333333
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_iris.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_L_iris.png?v=20261209v5",
       "bounds": {
-        "x": 472,
+        "x": 463,
         "y": 264,
         "w": 41,
         "h": 52
@@ -386,18 +386,18 @@
       "group": "face",
       "zIndex": 25,
       "pivot": [
-        0.4406712962962963,
-        0.2614930555555556
+        0.453125,
+        0.2573784722222222
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_starry.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_R_starry.png?v=20261209v5",
       "bounds": {
         "x": 366,
         "y": 267,
         "w": 51,
-        "h": 60
+        "h": 59
       },
       "visible": true,
       "opacity": 1
@@ -409,13 +409,13 @@
       "group": "face",
       "zIndex": 26,
       "pivot": [
-        0.5690740740740741,
-        0.2507552083333333
+        0.5590277777777778,
+        0.2513020833333333
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_starry.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_L_starry.png?v=20261209v5",
       "bounds": {
         "x": 456,
         "y": 259,
@@ -432,12 +432,12 @@
       "group": "face",
       "zIndex": 29,
       "pivot": [
-        0.4406712962962963,
-        0.2614930555555556
+        0.453125,
+        0.2573784722222222
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_lashes_upper.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_R_lashes_upper.png?v=20261209v5",
       "bounds": {
         "x": 328,
         "y": 264,
@@ -454,12 +454,12 @@
       "group": "face",
       "zIndex": 30,
       "pivot": [
-        0.5690740740740741,
-        0.2507552083333333
+        0.5590277777777778,
+        0.2513020833333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_lashes_upper.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_L_lashes_upper.png?v=20261209v5",
       "bounds": {
         "x": 452,
         "y": 251,
@@ -476,12 +476,12 @@
       "group": "face",
       "zIndex": 33,
       "pivot": [
-        0.4406712962962963,
-        0.2614930555555556
+        0.453125,
+        0.2573784722222222
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_closed.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_R_closed.png?v=20261209v5",
       "bounds": {
         "x": 335,
         "y": 278,
@@ -498,12 +498,12 @@
       "group": "face",
       "zIndex": 34,
       "pivot": [
-        0.5690740740740741,
-        0.2507552083333333
+        0.5590277777777778,
+        0.2513020833333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_closed.png?v=20261209v4",
+      "src": "./models/punk/parts/eye_L_closed.png?v=20261209v5",
       "bounds": {
         "x": 451,
         "y": 266,
@@ -525,7 +525,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_cavity.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_cavity.png?v=20261209v5",
       "bounds": {
         "x": 408,
         "y": 333,
@@ -548,7 +548,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "mouth_cavity",
-      "src": "./models/punk/parts/mouth_tongue.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_tongue.png?v=20261209v5",
       "bounds": {
         "x": 410,
         "y": 349,
@@ -571,7 +571,7 @@
       "meshCols": 6,
       "meshRows": 2,
       "clipBy": "mouth_cavity",
-      "src": "./models/punk/parts/mouth_teeth.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_teeth.png?v=20261209v5",
       "bounds": {
         "x": 418,
         "y": 338,
@@ -593,7 +593,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_lip_open.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_lip_open.png?v=20261209v5",
       "bounds": {
         "x": 408,
         "y": 333,
@@ -615,12 +615,12 @@
       ],
       "meshCols": 6,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_pout.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_pout.png?v=20261209v5",
       "bounds": {
-        "x": 421,
-        "y": 332,
-        "w": 42,
-        "h": 47
+        "x": 384,
+        "y": 314,
+        "w": 79,
+        "h": 65
       },
       "visible": true,
       "opacity": 1
@@ -637,7 +637,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/mouth_closed.png?v=20261209v4",
+      "src": "./models/punk/parts/mouth_closed.png?v=20261209v5",
       "bounds": {
         "x": 412,
         "y": 339,
@@ -659,7 +659,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/punk/parts/brow_R.png?v=20261209v4",
+      "src": "./models/punk/parts/brow_R.png?v=20261209v5",
       "bounds": {
         "x": 348,
         "y": 243,
@@ -681,7 +681,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/punk/parts/brow_L.png?v=20261209v4",
+      "src": "./models/punk/parts/brow_L.png?v=20261209v5",
       "bounds": {
         "x": 445,
         "y": 234,
@@ -703,7 +703,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/hair_side_R.png?v=20261209v4",
+      "src": "./models/punk/parts/hair_side_R.png?v=20261209v5",
       "bounds": {
         "x": 250,
         "y": 141,
@@ -725,7 +725,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/hair_side_L.png?v=20261209v4",
+      "src": "./models/punk/parts/hair_side_L.png?v=20261209v5",
       "bounds": {
         "x": 473,
         "y": 138,
@@ -747,7 +747,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/punk/parts/hair_bangs.png?v=20261209v4",
+      "src": "./models/punk/parts/hair_bangs.png?v=20261209v5",
       "bounds": {
         "x": 265,
         "y": 110,

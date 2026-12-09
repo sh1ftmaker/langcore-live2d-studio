@@ -287,7 +287,7 @@ function findBBox(png, alphaThreshold = 8) {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, empty: false };
 }
 
-const ASSET_VERSION = '20261209v4';
+const ASSET_VERSION = '20261209v5';
 
 function cropAndSave(png, outPartsDir, relPrefix, outName, pad = 8) {
   const rawBox = findBBox(png, 8);
@@ -387,7 +387,7 @@ function resampleLayer(src, srcCx, srcCy, dstCx, dstCy, scaleX = 1, scaleY = 1, 
  * Uses dedicated isolated NB3 sheets: eye_whites (sclera), eye_irises (complete unobstructed iris),
  * and eye_lashes (hollow upper lashes + lower lashes + close crease), sub-pixel aligned to the canonical eye!
  */
-function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, refEyeComp, browBox) {
+function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, refEyeComp, browBox, targetIrisCenter = null) {
   const isRight = side === 'R';
   const inHalf = (x) => (isRight ? x < MID_X : x >= MID_X);
 
@@ -479,13 +479,15 @@ function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, ref
     if (wLabels[p] === mainWhite.id) whiteMask[p] = 1;
   }
   // Fit sclera cleanly so its edges tuck 1-2px behind upper & lower lashes (ZERO white overhang!)
+  // Gently nudge sclera 2.5px inward toward the nasal corner to cleanly back the viewer-focused iris
+  const scleraDstCx = hollowCx + (isRight ? 2.5 : -2.5);
   const scScaleX = clamp((hollowW * 0.98) / Math.max(12, mainWhite.w), 0.78, 1.25);
   const scScaleY = clamp((hollowH * 1.04) / Math.max(12, mainWhite.h), 0.78, 1.28);
   const scleraPng = resampleLayer(
     whitesHalf,
     (mainWhite.minX + mainWhite.maxX) * 0.5,
     (mainWhite.minY + mainWhite.maxY) * 0.5,
-    hollowCx,
+    scleraDstCx,
     hollowCy,
     scScaleX,
     scScaleY,
@@ -504,15 +506,18 @@ function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, ref
     if (iLabels[p] === mainIris.id) irisMask[p] = 1;
   }
   // Size iris harmoniously to fill ~96-108% of sclera vertical height (rounded top tucks naturally under upper lash!)
+  // Anchor iris & pupil directly onto the canonical Starry/viewer-focused pupil center so gaze is focused, never wall-eyed!
   const scBox = findBBox(scleraPng, 24);
   const targetIrisH = Math.max(24, scBox.h * 1.06);
   const irisScale = clamp(targetIrisH / Math.max(12, mainIris.h), 0.78, 1.22);
+  const irisDstCx = targetIrisCenter ? targetIrisCenter.cx : scleraDstCx;
+  const irisDstCy = targetIrisCenter ? targetIrisCenter.cy : hollowCy + 0.5;
   const irisPng = resampleLayer(
     irisesHalf,
     (mainIris.minX + mainIris.maxX) * 0.5,
     (mainIris.minY + mainIris.maxY) * 0.5,
-    hollowCx,
-    hollowCy + 0.5,
+    irisDstCx,
+    irisDstCy,
     irisScale,
     irisScale,
     irisMask
@@ -526,9 +531,9 @@ function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, ref
     creasePng,
     hasCrease: !findBBox(creasePng, 16).empty,
     hasLowerLash: !findBBox(lashesLowerPng, 16).empty,
-    center: [hollowCx / W, hollowCy / H],
-    cx: hollowCx,
-    cy: hollowCy,
+    center: [irisDstCx / W, irisDstCy / H],
+    cx: irisDstCx,
+    cy: irisDstCy,
   };
 }
 
@@ -912,24 +917,29 @@ function processAvatar(av) {
     (x, y) => Math.abs(x - eyeMidX) <= 78 && y > noseCutY && y <= chinY + 20
   );
 
-  // Ground-up dedicated NB3 eye extraction (sclera from eye_whites, full intact iris from eye_irises, hollow lashes from eye_lashes!)
-  const eyeR = extractDedicatedEye('R', eyeWhites, eyeIrises, eyeLashes, mainEyeRComp, browRRefBox);
-  const eyeL = extractDedicatedEye('L', eyeWhites, eyeIrises, eyeLashes, mainEyeLComp, browLRefBox);
-  const eyeCyAvg = (eyeR.cy + eyeL.cy) / 2;
+  const refEyeCyAvg = (mainEyeRComp.cy + mainEyeLComp.cy) / 2;
   const mouthClosedBox = findBBox(mouthClosed, 10);
-  const mouthCy = mouthClosedBox.empty ? eyeCyAvg + 60 : mouthClosedBox.y + mouthClosedBox.h / 2;
-  const eyeMouthMidY = Math.round((eyeCyAvg + mouthCy) / 2);
+  const mouthCy = mouthClosedBox.empty ? refEyeCyAvg + 60 : mouthClosedBox.y + mouthClosedBox.h / 2;
+  const eyeMouthMidY = Math.round((refEyeCyAvg + mouthCy) / 2);
+
+  // Starry eyes & O/U pout mouth from pout_starry (extract starry first so irises & pupils align 1:1 to exact starry centers!)
+  const starryR = copyRegion(poutStarry, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
+  const starryL = copyRegion(poutStarry, (x, y) => x >= MID_X && y <= eyeMouthMidY && y >= faceBox.y);
+  const mouthPout = copyRegion(poutStarry, (x, y) => Math.abs(x - MID_X) <= 85 && y > eyeMouthMidY && y <= chinY + 35);
+  const starryRBox = findBBox(starryR, 20);
+  const starryLBox = findBBox(starryL, 20);
+  const starryRCenter = starryRBox.empty ? null : { cx: starryRBox.x + starryRBox.w * 0.5, cy: starryRBox.y + starryRBox.h * 0.5 };
+  const starryLCenter = starryLBox.empty ? null : { cx: starryLBox.x + starryLBox.w * 0.5, cy: starryLBox.y + starryLBox.h * 0.5 };
+
+  // Ground-up dedicated NB3 eye extraction (sclera from eye_whites, full intact iris from eye_irises, hollow lashes from eye_lashes!)
+  const eyeR = extractDedicatedEye('R', eyeWhites, eyeIrises, eyeLashes, mainEyeRComp, browRRefBox, starryRCenter);
+  const eyeL = extractDedicatedEye('L', eyeWhites, eyeIrises, eyeLashes, mainEyeLComp, browLRefBox, starryLCenter);
   console.log(`  eyeR=(${eyeR.cx.toFixed(1)},${eyeR.cy.toFixed(1)}) eyeL=(${eyeL.cx.toFixed(1)},${eyeL.cy.toFixed(1)}) mouthY=${mouthCy.toFixed(1)} creaseR=${eyeR.hasCrease} lowerR=${eyeR.hasLowerLash}`);
 
   // Closed eyes & open mouth from expr_alt
   const eyeRClosed = copyRegion(exprAlt, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
   const eyeLClosed = copyRegion(exprAlt, (x, y) => x >= MID_X && y <= eyeMouthMidY && y >= faceBox.y);
   const openMouth = splitCommercialOpenMouth(exprAlt, eyeMouthMidY);
-
-  // Starry eyes & O/U pout mouth from pout_starry
-  const starryR = copyRegion(poutStarry, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
-  const starryL = copyRegion(poutStarry, (x, y) => x >= MID_X && y <= eyeMouthMidY && y >= faceBox.y);
-  const mouthPout = copyRegion(poutStarry, (x, y) => Math.abs(x - MID_X) <= 85 && y > eyeMouthMidY && y <= chinY + 35);
 
   // Goth bare-shoulder seamless blending: soften outer dark shoulder-socket contour on body_inner where arms overlap
   if (av.id === 'goth') {
