@@ -156,8 +156,11 @@ export interface PhysicsConfig {
   ledPulse: boolean;
 }
 
-export type TrackingMode = 'manual' | 'cursor' | 'demo' | 'webcam';
+export type TrackingMode = 'manual' | 'cursor' | 'demo' | 'webcam' | 'gamepad' | 'bridge';
 export type TrackerEngineId = 'hybrid6dof' | 'kalido3d' | 'arkit';
+export type BlinkSyncMode = 'turn' | 'always' | 'off';
+export type TrackingPresetId = 'balanced' | 'snappy_anime' | 'wide_vtuber' | 'cinematic';
+export type ActionId = 'nod' | 'shake' | 'tilt' | 'hop' | 'shy' | 'away';
 
 export interface FaceTrackingConfig {
   mode: TrackingMode;
@@ -170,6 +173,14 @@ export interface FaceTrackingConfig {
   mouthSensitivity: number;
   showLandmarks: boolean;
   audioLipSync: boolean;
+  blinkSync: BlinkSyncMode;
+  trackingPreset: TrackingPresetId;
+  talkMotion: boolean;
+  talkBounce: boolean;
+  livelyIdle: boolean;
+  adaptiveFps: boolean;
+  cheekPinchEnabled: boolean;
+  bridgeUrl: string;
 }
 
 export interface TrackingTelemetry {
@@ -186,7 +197,32 @@ export interface TrackingTelemetry {
   leanZ?: number;
   posX?: number;
   posY?: number;
+  isDark?: boolean;
+  vowelCue?: number;
+  talkActive?: boolean;
+  activeSource?: 'webcam' | 'gamepad' | 'vmc' | 'ifacial' | 'sim' | 'idle';
+  bridgeConnected?: boolean;
+  bridgePackets?: number;
+  gamepadName?: string;
   error?: string;
+}
+
+export interface CheekDeformState {
+  active: boolean;
+  side: 'L' | 'R' | null;
+  center: [number, number];
+  radius: [number, number];
+  offset: [number, number];
+  press: number;
+  pressAt: [number, number];
+  dentRadius: number;
+}
+
+export interface TouchReactionEvent {
+  expression: string | null;
+  stage: 'none' | 'tap' | 'poke' | 'many' | 'hold';
+  pressCount: number;
+  held: boolean;
 }
 
 export interface FaceTelemetryExtended extends TrackingTelemetry {

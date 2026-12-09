@@ -1,0 +1,35 @@
+LangCore Live2D Studio — LivLiv Tech Integration Branch
+======================================================
+
+This branch incorporates and adapts algorithms and protocol decoders from the
+LivLiv open-source projects, licensed under the Apache License, Version 2.0:
+
+1. LivLiv Player (@livliv-dev/player)
+   https://github.com/livliv-dev/player
+   Copyright LivLiv contributors
+   Licensed under the Apache License, Version 2.0
+   Adapted components:
+   - Per-parameter tracking filter & signed response curves (src/profile.ts)
+   - Turn-away blink sync, resting blink calibration, still-frame median
+     auto-calibration, adaptive inference throttling, and darkness detection
+     (src/runtime/tracking.ts)
+   - Self-calibrating two-band spectral vowel cue, speech-band AGC, and
+     relative syllable-onset talking co-motion (src/runtime/vowel.ts,
+     src/runtime/voice.ts, src/runtime/talk.ts)
+   - Non-repeating fBm lively idle, cursor attention model, and additive
+     one-shot action overlays (src/runtime/idle.ts, src/runtime/actions.ts)
+   - Soft cheek pinch/dent fold-guard math, escalating touch reactions,
+     cat-ear twitch impulses, super-ellipsoid head bulge, neck twist,
+     hair-on-body rest dampening, and soft alpha iris masking
+     (src/runtime/parts.ts, src/runtime/puppet.ts)
+
+2. VTuber Stage by LivLiv (livliv-dev/vtuber-stage)
+   https://github.com/livliv-dev/vtuber-stage
+   Copyright LivLiv contributors
+   Licensed under the Apache License, Version 2.0
+   Adapted components:
+   - VMC / OSC 1.0 packet decoder and iFacialMocap v1/v2 datagram parser
+     (desktop/src/motionCodec.ts)
+
+You may obtain a copy of the Apache License, Version 2.0 at:
+http://www.apache.org/licenses/LICENSE-2.0

@@ -1,5 +1,6 @@
 import type {
   AudioReactiveFrame,
+  CheekDeformState,
   LightRigState,
   Live2DPartMeta,
   ParamValues,
@@ -92,9 +93,13 @@ uniform float u_ledGlow;
 uniform float u_cheekBlush;
 uniform float u_sparkleBoost;
 uniform float u_gloomShadow;
-uniform int u_mode;      // 0 = normal, 1 = wireframe, 2 = stencil-mask, 3 = cast-shadow
+uniform int u_mode;      // 0 = normal, 1 = wireframe, 2 = stencil-mask, 3 = cast-shadow, 4 = soft-alpha-mask
 uniform int u_charId;    // 0 = knight, 1 = goth, 2 = punk, 3 = langcore
 uniform int u_partRole;  // 0=generic, 1=face, 2=hair, 3=torso/armor, 4=iris, 5=sparkle/star, 6=cat_ear, 7=cloth
+uniform int u_useSoftMask;
+uniform sampler2D u_eyeMaskTex;
+uniform vec2 u_eyeMaskChannel;
+uniform vec2 u_rtSize;
 uniform float u_time;
 uniform float u_fxLevel; // 0 = classic, 0.5 = balanced, 1 = ultra
 uniform vec3 u_lightPos; // screen-space (-1..1, -1..1, 0.2..1.5)
@@ -121,6 +126,13 @@ void main() {
   if (u_mode == 2) {
     if (c.a < u_alphaCutoff) discard;
     outColor = vec4(1.0);
+    outEmissive = vec4(0.0);
+    return;
+  }
+
+  // Soft continuous eye-sclera alpha mask write (filtered into R or G channel via gl.colorMask)
+  if (u_mode == 4) {
+    outColor = vec4(c.a, c.a, c.a, c.a);
     outEmissive = vec4(0.0);
     return;
   }
@@ -310,6 +322,12 @@ void main() {
   }
 
   float finalA = c.a * u_opacity;
+  if (u_useSoftMask == 1) {
+    ivec2 maskCoord = clamp(ivec2(gl_FragCoord.xy), ivec2(0), max(ivec2(0), ivec2(u_rtSize) - ivec2(1)));
+    float maskAlpha = dot(texelFetch(u_eyeMaskTex, maskCoord, 0).rg, u_eyeMaskChannel);
+    if (maskAlpha <= 0.002) discard;
+    finalA *= maskAlpha;
+  }
   outColor = vec4(c.rgb * finalA, finalA);
   outEmissive = vec4(emissive * finalA, finalA);
 }
@@ -769,6 +787,17 @@ export class Live2DWebGLRenderer {
   private bloomFboB: WebGLFramebuffer | null = null;
   private bloomTexB: WebGLTexture | null = null;
 
+  // Dedicated soft alpha-channel eye sclera mask FBO (R = left sclera alpha, G = right sclera alpha)
+  private eyeMaskFbo: WebGLFramebuffer | null = null;
+  private eyeMaskTex: WebGLTexture | null = null;
+  private eyeMaskW = 0;
+  private eyeMaskH = 0;
+
+  // Tactile cheek pinch/dent state & action/speech vertical hop offset
+  private cheekDeform: CheekDeformState | null = null;
+  private verticalOffsetNorm = 0;
+  private lastRenderOptions: RenderOptions | null = null;
+
   private warpDx = new Float32Array(16);
   private warpDy = new Float32Array(16);
   private mouthWarpDx = new Float32Array(16);
@@ -809,6 +838,10 @@ export class Live2DWebGLRenderer {
   private uUltimate: WebGLUniformLocation | null = null;
   private uAudioBeat: WebGLUniformLocation | null = null;
   private uEqBands: WebGLUniformLocation | null = null;
+  private uUseSoftMask: WebGLUniformLocation | null = null;
+  private uEyeMaskTex: WebGLUniformLocation | null = null;
+  private uEyeMaskChannel: WebGLUniformLocation | null = null;
+  private uRtSize: WebGLUniformLocation | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -856,6 +889,10 @@ export class Live2DWebGLRenderer {
     this.uUltimate = gl.getUniformLocation(this.program, 'u_ultimate');
     this.uAudioBeat = gl.getUniformLocation(this.program, 'u_audioBeat');
     this.uEqBands = gl.getUniformLocation(this.program, 'u_eqBands');
+    this.uUseSoftMask = gl.getUniformLocation(this.program, 'u_useSoftMask');
+    this.uEyeMaskTex = gl.getUniformLocation(this.program, 'u_eyeMaskTex');
+    this.uEyeMaskChannel = gl.getUniformLocation(this.program, 'u_eyeMaskChannel');
+    this.uRtSize = gl.getUniformLocation(this.program, 'u_rtSize');
   }
 
   private ensureFramebuffers(w: number, h: number): void {
@@ -926,6 +963,122 @@ export class Live2DWebGLRenderer {
     this.bloomTexB = null;
   }
 
+  private ensureEyeMaskFbo(w: number, h: number): void {
+    if (this.eyeMaskW === w && this.eyeMaskH === h && this.eyeMaskFbo && this.eyeMaskTex) return;
+    const gl = this.gl;
+    this.disposeEyeMaskFbo();
+    this.eyeMaskW = w;
+    this.eyeMaskH = h;
+
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    this.eyeMaskTex = tex;
+
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.eyeMaskFbo = fbo;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  private disposeEyeMaskFbo(): void {
+    const gl = this.gl;
+    if (this.eyeMaskFbo) gl.deleteFramebuffer(this.eyeMaskFbo);
+    if (this.eyeMaskTex) gl.deleteTexture(this.eyeMaskTex);
+    this.eyeMaskFbo = null;
+    this.eyeMaskTex = null;
+    this.eyeMaskW = 0;
+    this.eyeMaskH = 0;
+  }
+
+  /**
+   * Sets live tactile cheek pinch / pull / press-dent deformation state (driven by SoftPartsRig).
+   */
+  public setCheekDeform(state: CheekDeformState | null): void {
+    this.cheekDeform = state;
+  }
+
+  /**
+   * Sets normalized vertical action/speech hop offset (+ = hop up, - = crouch/talk dip).
+   * Applied cleanly to viewport pan while keeping half-body cut bottom edges off-frame.
+   */
+  public setVerticalOffset(normY: number): void {
+    this.verticalOffsetNorm = Number.isFinite(normY) ? Math.max(-0.35, Math.min(0.35, normY)) : 0;
+  }
+
+  private getEffectiveViewTransform(
+    options: Pick<RenderOptions, 'zoom' | 'panX' | 'panY'>,
+    viewW: number,
+    viewH: number
+  ): { zoom: number; panX: number; panY: number } {
+    const manifest = this.manifest;
+    const baseZoom = options.zoom;
+    const basePanX = options.panX;
+    const basePanY = options.panY;
+    const hopNdc = this.verticalOffsetNorm * 2.0;
+    if (!manifest || Math.abs(hopNdc) < 1e-6 || viewW <= 0 || viewH <= 0) {
+      return { zoom: baseZoom, panX: basePanX, panY: basePanY };
+    }
+
+    const modelAspect = manifest.canvasWidth / manifest.canvasHeight;
+    const viewAspect = viewW / viewH;
+    const scaleY = viewAspect > modelAspect ? 1.0 : viewAspect / modelAspect;
+
+    const baseBottom = -scaleY * baseZoom + basePanY;
+    const rawPanY = basePanY + hopNdc;
+    const rawBottom = -scaleY * baseZoom + rawPanY;
+
+    // Prevent positive hops from lifting a half-body character's cut bottom edge into view
+    if (hopNdc > 0 && baseBottom <= -0.999 && rawBottom > -1.0) {
+      const overshoot = rawBottom + 1.0;
+      const safePanY = rawPanY - overshoot * 0.5;
+      const safeZoom = baseZoom + (overshoot * 0.5) / Math.max(0.25, scaleY);
+      return { zoom: safeZoom, panX: basePanX, panY: safePanY };
+    }
+
+    return { zoom: baseZoom, panX: basePanX, panY: rawPanY };
+  }
+
+  /**
+   * Converts CSS pointer coordinates (clientX, clientY) to model canvas space
+   * (0..canvasWidth, 0..canvasHeight), accounting for zoom, pan, aspect fit, and vertical hop offset.
+   */
+  public canvasToModel(
+    clientX: number,
+    clientY: number,
+    options?: Pick<RenderOptions, 'zoom' | 'panX' | 'panY'>
+  ): [number, number] | null {
+    const manifest = this.manifest;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!manifest || rect.width <= 0 || rect.height <= 0) return null;
+
+    const viewOpts = options ?? this.lastRenderOptions ?? { zoom: 1, panX: 0, panY: 0 };
+    const { zoom, panX, panY } = this.getEffectiveViewTransform(viewOpts, rect.width, rect.height);
+
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
+
+    const modelAspect = manifest.canvasWidth / manifest.canvasHeight;
+    const viewAspect = rect.width / rect.height;
+    let scaleX = 1;
+    let scaleY = 1;
+    if (viewAspect > modelAspect) scaleX = modelAspect / viewAspect;
+    else scaleY = viewAspect / modelAspect;
+
+    const unpanX = (ndcX - panX) / Math.max(0.05, zoom * scaleX);
+    const unpanY = (ndcY - panY) / Math.max(0.05, zoom * scaleY);
+
+    const mx = (unpanX * 0.5 + 0.5) * manifest.canvasWidth;
+    const my = (-unpanY * 0.5 + 0.5) * manifest.canvasHeight;
+    if (!Number.isFinite(mx) || !Number.isFinite(my)) return null;
+    return [mx, my];
+  }
+
   public async loadOptionalStageImage(url: string | null): Promise<void> {
     const gl = this.gl;
     if (this.stageTex) {
@@ -983,27 +1136,11 @@ export class Live2DWebGLRenderer {
     options: RenderOptions,
     characterId: StudioCharacter['id']
   ): { canvasX: number; canvasY: number; partId: string | null } {
-    const manifest = this.manifest;
-    const rect = this.canvas.getBoundingClientRect();
-    if (!manifest || rect.width <= 0 || rect.height <= 0) {
+    const pt = this.canvasToModel(clientX, clientY, options);
+    if (!pt) {
       return { canvasX: 432, canvasY: 576, partId: null };
     }
-
-    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
-
-    const modelAspect = manifest.canvasWidth / manifest.canvasHeight;
-    const viewAspect = rect.width / rect.height;
-    let scaleX = 1;
-    let scaleY = 1;
-    if (viewAspect > modelAspect) scaleX = modelAspect / viewAspect;
-    else scaleY = viewAspect / modelAspect;
-
-    const unpanX = (ndcX - options.panX) / Math.max(0.05, options.zoom * scaleX);
-    const unpanY = (ndcY - options.panY) / Math.max(0.05, options.zoom * scaleY);
-
-    const cx = (unpanX * 0.5 + 0.5) * manifest.canvasWidth;
-    const cy = (-unpanY * 0.5 + 0.5) * manifest.canvasHeight;
+    const [cx, cy] = pt;
 
     // Priority check: delicate hero parts first (ahoge, cat ears, cheeks, hair, bust, cape/skirt)
     const inPart = (id: string, pad = 10): boolean => {
@@ -1426,8 +1563,64 @@ export class Live2DWebGLRenderer {
     if (id === 'butterfly_L' || id === 'butterfly_R') {
       sparkleBoost = 0.25 + (smileL + smileR) * 0.2 + Math.abs(p.ParamCatEarBounce) * 0.35;
     }
+    const smoothstep01 = (edge0: number, edge1: number, val: number): number => {
+      if (edge1 === edge0) return val < edge0 ? 0 : 1;
+      const t = Math.max(0, Math.min(1, (val - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    const faceBounds = this.partMap.get('face_base')?.meta.bounds;
+    const faceW = faceBounds ? faceBounds.w : W * 0.25;
+    const faceH = faceBounds ? faceBounds.h : H * 0.23;
+    const chinY = faceBounds ? faceBounds.y + faceBounds.h * 0.94 : neckBase0Y - 12;
+    const headEllCx = faceBounds ? faceBounds.x + faceBounds.w * 0.5 : headBase0X;
+    const headEllCy = faceBounds ? faceBounds.y + faceBounds.h * 0.54 : headBase0Y - 82;
+    const headEllRx = Math.max(60, faceBounds ? faceBounds.w * 0.56 : W * 0.13);
+    const headEllRy = Math.max(70, faceBounds ? faceBounds.h * 0.56 : H * 0.12);
+
+    const torsoBounds =
+      this.partMap.get('jacket_torso')?.meta.bounds ?? this.partMap.get('body_inner')?.meta.bounds;
+    const torsoCx = torsoBounds ? torsoBounds.x + torsoBounds.w * 0.5 : neckBase0X;
+    const torsoHalfW = torsoBounds ? torsoBounds.w * 0.52 : faceW * 0.72;
+
+    const cd = this.cheekDeform;
+    const cheekActive = Boolean(
+      cd &&
+        cd.active &&
+        (Math.abs(cd.offset[0]) > 1e-4 || Math.abs(cd.offset[1]) > 1e-4 || Math.abs(cd.press) > 1e-4) &&
+        cd.radius[0] > 1 &&
+        cd.radius[1] > 1
+    );
+    const evalCheekDelta = (rx0: number, ry0: number): [number, number] => {
+      if (!cheekActive || !cd) return [0, 0];
+      const qx = (rx0 - cd.center[0]) / cd.radius[0];
+      const qy = (ry0 - cd.center[1]) / cd.radius[1];
+      const q = Math.sqrt(qx * qx + qy * qy);
+      if (q >= 1) return [0, 0];
+      const w = 1 - smoothstep01(0.4, 1.0, q);
+      let dx = cd.offset[0] * w;
+      let dy = cd.offset[1] * w;
+      if (Math.abs(cd.press) > 1e-4 && cd.dentRadius > 1e-3) {
+        const env = 1 - smoothstep01(0.8, 1.0, q);
+        const px = rx0 - cd.pressAt[0];
+        const py = ry0 - cd.pressAt[1];
+        const d2 = (px * px + py * py) / (cd.dentRadius * cd.dentRadius);
+        const g = Math.exp(-d2) * env * cd.press;
+        dx -= g * px;
+        dy -= g * py;
+      }
+      return [dx, dy];
+    };
+
     if (id === 'face_base') {
-      cheekBlush = Math.max(0, Math.min(1, p.ParamCheek + (fx.cheekPokeL + fx.cheekPokeR) * 0.45));
+      const pinchBlush =
+        cheekActive && cd
+          ? Math.min(0.42, Math.hypot(cd.offset[0], cd.offset[1]) * 0.015 + Math.abs(cd.press) * 0.5)
+          : 0;
+      cheekBlush = Math.max(
+        0,
+        Math.min(1, p.ParamCheek + (fx.cheekPokeL + fx.cheekPokeR) * 0.45 + pinchBlush)
+      );
       gloomShadow = fx.comic.gloomShadow ?? 0;
     }
     if (id.includes('highlight_main') || id.includes('highlight_sub') || id.includes('starry')) {
@@ -1437,6 +1630,10 @@ export class Live2DWebGLRenderer {
       opacity *= Math.max(0.35, Math.min(1.0, 0.72 - ay * 0.35));
     }
 
+    const clampedAx = Math.max(-1.65, Math.min(1.65, ax));
+    const clampedAy = Math.max(-1.45, Math.min(1.45, ay));
+    const jawDropFollow = mouthOpen * 6.5 + mouthFunnel * 1.6;
+
     const applyHeadTransform = (
       x: number,
       y: number,
@@ -1444,11 +1641,24 @@ export class Live2DWebGLRenderer {
       depthParallaxY: number,
       perspScale = 0.055
     ): [number, number] => {
-      // Wide expressive 2.5D head parallax (clamped safely at extreme ±48° turns so face never distorts)
-      const clampedAx = Math.max(-1.65, Math.min(1.65, ax));
-      const clampedAy = Math.max(-1.45, Math.min(1.45, ay));
-      let rx = x - headBase0X + clampedAx * 17.5 * depthParallaxX;
-      let ry = y - headBase0Y - clampedAy * 13.5 * depthParallaxY;
+      // Super-ellipsoid 2.5D head bulge (bulge_shape = 1.38): keeps the eye plane crisp
+      // and undistorted while cheeks foreshorten cleanly on wide ±48° head turns!
+      const hu = (x - headEllCx) / headEllRx;
+      const hv = (y - headEllCy) / headEllRy;
+      const r2 = hu * hu + hv * hv;
+      const superBulge = 1 - Math.pow(Math.min(1, r2), 1.38);
+      const bulgeMaskX = Math.max(0, Math.min(1, depthParallaxX / 0.35));
+      const bulgeMaskY = Math.max(0, Math.min(1, depthParallaxY / 0.35));
+      const effGainX = 17.5 - 6.0 * bulgeMaskX;
+      const effGainY = 13.5 - 4.0 * bulgeMaskY;
+      let rx =
+        x -
+        headBase0X +
+        clampedAx * (effGainX * depthParallaxX + 8.0 * superBulge * bulgeMaskX);
+      let ry =
+        y -
+        headBase0Y -
+        clampedAy * (effGainY * depthParallaxY + 5.5 * superBulge * bulgeMaskY);
       const shrinkX = Math.max(0.84, 1 - Math.abs(clampedAx) * perspScale);
       const symCurveY = -Math.pow(rx / 180, 2) * clampedAy * 2.4 * depthParallaxX;
       rx = rx * shrinkX;
@@ -1458,6 +1668,23 @@ export class Live2DWebGLRenderer {
     };
 
     const neckCollarY = neckBase0Y + 8;
+    const evalNeckTwistAndChinFollow = (
+      xIn: number,
+      yIn: number,
+      alreadyMovedRatio = 0
+    ): [number, number] => {
+      const neckWx = 1 - smoothstep01(faceW * 0.24, faceW * 0.56, Math.abs(xIn - neckBase0X));
+      if (neckWx <= 0.0001) return [0, 0];
+      const wyTwist = 1 - smoothstep01(chinY, chinY + 0.45 * faceH, yIn);
+      const wyChin = 1 - smoothstep01(chinY - 0.04 * faceH, chinY + 0.26 * faceH, yIn);
+      if (wyTwist <= 0.0001 && wyChin <= 0.0001) return [0, 0];
+      const wTwist = Math.max(0, 0.58 * wyTwist * neckWx - alreadyMovedRatio * 0.58);
+      const wChin = wyChin * neckWx;
+      const dx = (clampedAx * 11.0 + Math.sin(azRad * 0.35) * 8.0) * wTwist;
+      const dy = (-clampedAy * 6.0 + jawDropFollow * 0.65) * wChin;
+      return [dx, dy];
+    };
+
     const applyNeckDeform = (xIn: number, yIn: number): [number, number] => {
       const neckSpan = Math.max(24, neckCollarY - headBase0Y);
       const neckT = Math.max(0, Math.min(1.4, (neckCollarY - yIn) / neckSpan));
@@ -1618,21 +1845,27 @@ export class Live2DWebGLRenderer {
 
       if (id === 'body_inner') {
         if (by0 < neckCollarY) {
-          [x, y] = applyNeckDeform(x, y);
+          const neckSpan = Math.max(24, neckCollarY - headBase0Y);
+          const clampedT = Math.min(1, Math.max(0, (neckCollarY - by0) / neckSpan));
+          const smoothW = clampedT * clampedT * (3 - 2 * clampedT);
+          const [ntDx, ntDy] = evalNeckTwistAndChinFollow(bx0, by0, smoothW);
+          [x, y] = applyNeckDeform(x + ntDx, y + ntDy);
         } else {
           const chestBell = Math.sin(Math.min(1, Math.max(0, (by0 - neckCollarY) / 240)) * Math.PI);
           x += (u - 0.5) * chestBell * breath * 4.8;
           const [bdx, bdy] = evalBustDelta(bx0, by0);
-          x += bdx;
-          y += bdy;
+          const [ntDx, ntDy] = evalNeckTwistAndChinFollow(bx0, by0, 0);
+          x += bdx + ntDx;
+          y += bdy + ntDy;
           [x, y] = evalBodyPoint(x, y, 1.0, true);
         }
       } else if (id === 'jacket_torso') {
         const lapelSpread = (u - 0.5) * (breath * 7.8 + Math.abs(bx) * 3.5) * (0.35 + v * 0.65);
         const hemFloat = p.ParamSkirtSway * 7.0 * Math.pow(v, 1.5);
         const [bdx, bdy] = evalBustDelta(bx0, by0);
-        x += lapelSpread + hemFloat + bdx;
-        y += bdy;
+        const [ntDx, ntDy] = evalNeckTwistAndChinFollow(bx0, by0, 0);
+        x += lapelSpread + hemFloat + bdx + ntDx * 0.65;
+        y += bdy + ntDy * 0.45;
         [x, y] = evalBodyPoint(x, y, 1.1, true);
       } else if (id === 'skirt_pleated' || id === 'cape_back') {
         const [wdx, wdy] = evalCubicWarpDelta(u, v, this.warpDx, this.warpDy);
@@ -1714,7 +1947,8 @@ export class Live2DWebGLRenderer {
       } else if (id === 'neck_shadow') {
         const lightShiftX = -fx.light.x * 5.0 + ax * 4.0;
         const lightShiftY = fx.light.y * 3.5 - ay * 4.5;
-        [x, y] = applyNeckDeform(x + lightShiftX, y + lightShiftY);
+        const [ntDx, ntDy] = evalNeckTwistAndChinFollow(bx0, by0, 0.35);
+        [x, y] = applyNeckDeform(x + lightShiftX + ntDx * 0.85, y + lightShiftY + ntDy * 0.9);
       } else if (id === 'twintail_L' || id === 'twintail_R') {
         const isLeft = id === 'twintail_L';
         const rootX = part.meta.pivot[0] * W;
@@ -1737,7 +1971,7 @@ export class Live2DWebGLRenderer {
         y = bPivotY + (y - bPivotY) * (1 + Math.abs(p.ParamCatEarBounce) * 0.04);
         [x, y] = rotate2D(x, y, bPivotX, bPivotY, flutter);
         [x, y] = applyHeadTransform(x, y, -0.22, 0.06, 0.05);
-      } else if (id === 'back_hair') {
+      } else if (id === 'back_hair' || id === 'hair_back') {
         // True world-gravity 2-segment chained rotational spine!
         const rootX = part.meta.pivot[0] * W;
         const rootY = part.meta.pivot[1] * H;
@@ -1758,6 +1992,21 @@ export class Live2DWebGLRenderer {
         const sideSpread = (u - 0.5) * (breath * 8.0 + Math.max(0, -ay) * 14.0 + Math.abs(fx.windY) * 12.0) * Math.pow(v, 1.3);
         x += sideSpread;
         [x, y] = applyHeadTransform(x, y, -0.45, -0.32, 0.04);
+
+        // Hair-on-body rest dampening: below neck within central torso width, smoothly
+        // dampen head-driven lateral translation (~45%) while preserving outer-tip gravity swing!
+        const belowNeck = smoothstep01(neckBase0Y - 12, neckBase0Y + 55, by0);
+        if (belowNeck > 0.001) {
+          const inTorsoW =
+            1 - smoothstep01(torsoHalfW * 0.55, torsoHalfW * 1.15, Math.abs(bx0 - torsoCx));
+          const hairRestW = 0.45 * belowNeck * inTorsoW;
+          if (hairRestW > 0.001) {
+            const [hRestX, hRestY] = applyHeadTransform(bx0, by0, -0.45, -0.32, 0.04);
+            const [bRestX, bRestY] = evalBodyPoint(bx0, by0, 0.92, true);
+            x -= (hRestX - bRestX) * hairRestW;
+            y -= (hRestY - bRestY) * (hairRestW * 0.25);
+          }
+        }
       } else if (id === 'cat_ear_L' || id === 'cat_ear_R') {
         const isLeft = id === 'cat_ear_L';
         const earPivotX = part.meta.pivot[0] * W;
@@ -1780,6 +2029,11 @@ export class Live2DWebGLRenderer {
         const [wdx, wdy] = evalCubicWarpDelta(u, v, this.warpDx, this.warpDy);
         x += wdx;
         y += wdy;
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx;
+          y += cdy;
+        }
         const chinLock = 1 - Math.pow(Math.max(0, (v - 0.58) / 0.42), 1.5) * 0.68;
         [x, y] = applyHeadTransform(x, y, 0.42 * chinLock, 0.36 * chinLock, 0.055);
       } else if (id === 'nose') {
@@ -1946,6 +2200,11 @@ export class Live2DWebGLRenderer {
         y -= mouthSmileAsym * (u - 0.5) * 12.5;
         y -= (mouthPucker * 2.6 + mouthShrug * 3.8) * centerArch;
         y -= mouthX * (u - 0.5) * 5.2;
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.35;
+          y += cdy * 0.35;
+        }
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_pout') {
         const cx = b.x + b.w * 0.5;
@@ -1956,19 +2215,39 @@ export class Live2DWebGLRenderer {
         x = cx + (x - cx) * poutScaleX + mouthShiftX * 0.85;
         y = anchorY + (y - anchorY) * poutScaleY - mouthForm * 3.2 * cornerCurve - mouthShrug * 2.0 * (1 - v);
         y -= mouthSmileAsym * (u - 0.5) * 5.5;
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.35;
+          y += cdy * 0.35;
+        }
         [x, y] = applyHeadTransform(x, y, 0.77, 0.71, 0.05);
       } else if (id === 'mouth_cavity' || id === 'mouth_lip_open') {
         [x, y] = evalOpenMouthPoint(x, y);
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.35;
+          y += cdy * 0.35;
+        }
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_teeth') {
         const [mx, my] = evalOpenMouthPoint(x, y);
         x = mx;
         y = my - mouthShrug * 1.2 + frownAmt * 0.8;
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.35;
+          y += cdy * 0.35;
+        }
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_tongue') {
         const [mx, my] = evalOpenMouthPoint(x, y);
         x = mx;
         y = my + mouthOpen * 2.4 + mouthPucker * 2.0 - mouthShrug * 1.6;
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.35;
+          y += cdy * 0.35;
+        }
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'hair_side_R' || id === 'hair_side_L') {
         // Independent Left/Right True-Gravity Chained Rotational Pendulum Spine!
@@ -1978,6 +2257,11 @@ export class Live2DWebGLRenderer {
         const s1 = isLeft ? (p.ParamHairSideL1 ?? p.ParamHairSide1) : (p.ParamHairSideR1 ?? p.ParamHairSide1);
         const s2 = isLeft ? (p.ParamHairSideL2 ?? p.ParamHairSide2) : (p.ParamHairSideR2 ?? p.ParamHairSide2);
         [x, y] = evalChainedSpinePoint(x, y, rootX, rootY, b.h, s1, s2, 0.60, 0.34, 1.15, 0.95);
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx * 0.45;
+          y += cdy * 0.45;
+        }
         const sideSign = isLeft ? 1 : -1;
         const parallaxX = 0.76 + ax * sideSign * 0.12;
         [x, y] = applyHeadTransform(x, y, parallaxX, 0.76, 0.05);
@@ -2015,6 +2299,13 @@ export class Live2DWebGLRenderer {
         // Upright stalk: +ParamAhoge leans RIGHT (+X) = CLOCKWISE (+rad) above root!
         [x, y] = rotate2D(x, y, rootX, rootY, p.ParamAhoge * 0.42);
         [x, y] = applyHeadTransform(x, y, 0.72, 0.88, 0.04);
+      } else if (id.includes('cheek') || id.includes('blush')) {
+        if (cheekActive) {
+          const [cdx, cdy] = evalCheekDelta(bx0, by0);
+          x += cdx;
+          y += cdy;
+        }
+        [x, y] = applyHeadTransform(x, y, 0.56, 0.48, 0.055);
       }
 
       dst[i] = x;
@@ -2031,7 +2322,7 @@ export class Live2DWebGLRenderer {
     cheekBlush: number,
     sparkleBoost: number,
     gloomShadow: number,
-    mode: 0 | 1 | 2 | 3,
+    mode: 0 | 1 | 2 | 3 | 4,
     offsetX = 0,
     offsetY = 0
   ): void {
@@ -2090,6 +2381,12 @@ export class Live2DWebGLRenderer {
     const isTransparentOrChroma =
       options.backgroundStyle === 'transparent' || options.backgroundStyle === 'chroma';
     const useMultiPass = fxLevel > 0.05;
+    this.lastRenderOptions = { ...options };
+    const { zoom: effZoom, panX: effPanX, panY: effPanY } = this.getEffectiveViewTransform(
+      options,
+      displayW,
+      displayH
+    );
 
     // Deform all Live2D meshes & update cached head/torso anchors
     const states = new Map<
@@ -2141,6 +2438,57 @@ export class Live2DWebGLRenderer {
     const eq3 = fx.audio.rms;
 
     // ------------------------------------------------------------------
+    // PRE-PASS: Soft Alpha-Channel Eye Sclera Mask FBO (R = Left Eye, G = Right Eye)
+    // Rendered before Pass 0/2 so tiled GPUs avoid mid-pass FBO switches & irises
+    // get buttery-smooth antialiased clipping instead of 1-bit stencil staircases!
+    // ------------------------------------------------------------------
+    const leftScleraPart = this.partMap.get('eye_L_sclera') ?? this.partMap.get('eye_white_l') ?? null;
+    const rightScleraPart = this.partMap.get('eye_R_sclera') ?? this.partMap.get('eye_white_r') ?? null;
+    const leftScleraState = leftScleraPart ? states.get(leftScleraPart.meta.id) : null;
+    const rightScleraState = rightScleraPart ? states.get(rightScleraPart.meta.id) : null;
+    const hasLeftEyeMask = Boolean(
+      leftScleraPart && leftScleraPart.meta.visible && leftScleraState && leftScleraState.opacity > 0.01
+    );
+    const hasRightEyeMask = Boolean(
+      rightScleraPart && rightScleraPart.meta.visible && rightScleraState && rightScleraState.opacity > 0.01
+    );
+
+    if (hasLeftEyeMask || hasRightEyeMask) {
+      this.ensureEyeMaskFbo(displayW, displayH);
+      // Unbind eyeMaskTex from TEXTURE1 before writing into it (avoid WebGL2 feedback loop)
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.eyeMaskFbo);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.viewport(0, 0, displayW, displayH);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.STENCIL_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.useProgram(this.program);
+      gl.uniform2f(this.uCanvasSize, manifest.canvasWidth, manifest.canvasHeight);
+      gl.uniform2f(this.uViewportSize, displayW, displayH);
+      gl.uniform1f(this.uZoom, effZoom);
+      gl.uniform2f(this.uPan, effPanX, effPanY);
+      gl.uniform1i(this.uUseSoftMask, 0);
+
+      if (hasLeftEyeMask && leftScleraPart) {
+        gl.colorMask(true, false, false, false);
+        this.drawPartMesh(leftScleraPart, 1, 0, 0, 0, 0, 4);
+      }
+      if (hasRightEyeMask && rightScleraPart) {
+        gl.colorMask(false, true, false, false);
+        this.drawPartMesh(rightScleraPart, 1, 0, 0, 0, 0, 4);
+      }
+      gl.colorMask(true, true, true, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // ------------------------------------------------------------------
     // PASS 0: Screen clear + Animated Character Signature Stage Backdrop
     // ------------------------------------------------------------------
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -2177,7 +2525,7 @@ export class Live2DWebGLRenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (options.particlesEnabled || fx.audio.active || fx.ultimateIntensity > 0.01) {
-      this.fxOverlay.renderBack(displayW, displayH, options.zoom, options.panX, options.panY, isTransparentOrChroma);
+      this.fxOverlay.renderBack(displayW, displayH, effZoom, effPanX, effPanY, isTransparentOrChroma);
     }
 
     // ------------------------------------------------------------------
@@ -2201,8 +2549,8 @@ export class Live2DWebGLRenderer {
     gl.useProgram(this.program);
     gl.uniform2f(this.uCanvasSize, manifest.canvasWidth, manifest.canvasHeight);
     gl.uniform2f(this.uViewportSize, displayW, displayH);
-    gl.uniform1f(this.uZoom, options.zoom);
-    gl.uniform2f(this.uPan, options.panX, options.panY);
+    gl.uniform1f(this.uZoom, effZoom);
+    gl.uniform2f(this.uPan, effPanX, effPanY);
     gl.uniform1i(this.uCharId, charIdx);
     gl.uniform1f(this.uTime, timeSec);
     gl.uniform1f(this.uFxLevel, fxLevel);
@@ -2215,6 +2563,15 @@ export class Live2DWebGLRenderer {
     gl.uniform1f(this.uUltimate, fx.ultimateIntensity);
     gl.uniform1f(this.uAudioBeat, fx.audio.beatPulse);
     gl.uniform4f(this.uEqBands, eq0, eq1, eq2, eq3);
+    gl.uniform1i(this.uUseSoftMask, 0);
+    gl.uniform2f(this.uEyeMaskChannel, 0, 0);
+    gl.uniform2f(this.uRtSize, displayW, displayH);
+    if (this.eyeMaskTex) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.eyeMaskTex);
+      gl.uniform1i(this.uEyeMaskTex, 1);
+      gl.activeTexture(gl.TEXTURE0);
+    }
 
     for (const part of this.parts) {
       if (!part.meta.visible) continue;
@@ -2222,21 +2579,34 @@ export class Live2DWebGLRenderer {
       if (st.opacity <= 0.004) continue;
 
       if (part.meta.clipBy) {
-        const maskPart = this.partMap.get(part.meta.clipBy);
-        const maskState = maskPart ? states.get(maskPart.meta.id) : null;
-        if (maskPart && maskPart.meta.visible && maskState && maskState.opacity > 0.01) {
-          gl.enable(gl.STENCIL_TEST);
-          gl.clear(gl.STENCIL_BUFFER_BIT);
-          gl.colorMask(false, false, false, false);
-          gl.stencilFunc(gl.ALWAYS, 1, 0xff);
-          gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-          this.drawPartMesh(maskPart, 1, 0, 0, 0, 0, 2);
+        const isLeftEyeMask =
+          part.meta.clipBy === 'eye_L_sclera' || part.meta.clipBy === 'eye_white_l';
+        const isRightEyeMask =
+          part.meta.clipBy === 'eye_R_sclera' || part.meta.clipBy === 'eye_white_r';
 
-          gl.colorMask(true, true, true, true);
-          gl.stencilFunc(gl.EQUAL, 1, 0xff);
-          gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-          this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
+        if ((isLeftEyeMask && hasLeftEyeMask && this.eyeMaskTex) || (isRightEyeMask && hasRightEyeMask && this.eyeMaskTex)) {
           gl.disable(gl.STENCIL_TEST);
+          gl.uniform1i(this.uUseSoftMask, 1);
+          gl.uniform2f(this.uEyeMaskChannel, isLeftEyeMask ? 1 : 0, isRightEyeMask ? 1 : 0);
+          this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
+          gl.uniform1i(this.uUseSoftMask, 0);
+        } else {
+          const maskPart = this.partMap.get(part.meta.clipBy);
+          const maskState = maskPart ? states.get(maskPart.meta.id) : null;
+          if (maskPart && maskPart.meta.visible && maskState && maskState.opacity > 0.01) {
+            gl.enable(gl.STENCIL_TEST);
+            gl.clear(gl.STENCIL_BUFFER_BIT);
+            gl.colorMask(false, false, false, false);
+            gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+            gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+            this.drawPartMesh(maskPart, 1, 0, 0, 0, 0, 2);
+
+            gl.colorMask(true, true, true, true);
+            gl.stencilFunc(gl.EQUAL, 1, 0xff);
+            gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+            this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
+            gl.disable(gl.STENCIL_TEST);
+          }
         }
       } else {
         this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
@@ -2376,7 +2746,7 @@ export class Live2DWebGLRenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (options.particlesEnabled || fx.ultimateIntensity > 0.01 || fx.comic.angerVein > 0.02 || fx.comic.sweatdrop > 0.02 || fx.comic.shockLines > 0.02) {
-      this.fxOverlay.renderFront(displayW, displayH, options.zoom, options.panX, options.panY, isTransparentOrChroma);
+      this.fxOverlay.renderFront(displayW, displayH, effZoom, effPanX, effPanY, isTransparentOrChroma);
     }
   }
 
@@ -2395,6 +2765,7 @@ export class Live2DWebGLRenderer {
       gl.deleteBuffer(p.wireIndexBuffer);
     }
     this.disposeFramebuffers();
+    this.disposeEyeMaskFbo();
     if (this.stageTex) gl.deleteTexture(this.stageTex);
     gl.deleteVertexArray(this.emptyVao);
     gl.deleteProgram(this.program);

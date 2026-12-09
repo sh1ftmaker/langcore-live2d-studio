@@ -1146,6 +1146,8 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (mode === 'cursor') return compact ? t.modeCursorShort : t.modeCursor;
         if (mode === 'demo') return t.modeDemo;
         if (mode === 'webcam') return t.modeWebcam;
+        if (mode === 'gamepad') return locale === 'en' ? 'Gamepad' : locale === 'ja' ? 'パッド' : locale === 'ko' ? '패드' : '手柄';
+        if (mode === 'bridge') return locale === 'en' ? 'VMC / iOS' : locale === 'ja' ? 'VMC/iOS' : locale === 'ko' ? 'VMC/iOS' : 'VMC / 手机';
         return t.modeManual;
       },
       getPartLabel: (part) => {

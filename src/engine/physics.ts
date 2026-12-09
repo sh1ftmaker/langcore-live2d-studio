@@ -338,6 +338,7 @@ export class Live2DPhysicsEngine {
   // External forces & beat groove
   private externalWindX = 0;
   private externalWindY = 0;
+  private earTwitchLevel = 0;
   private beatPulseLevel = 0;
   private prevBeatPulse = 0;
   private beatGrooveSign = 1;
@@ -364,6 +365,13 @@ export class Live2DPhysicsEngine {
   public setExternalWind(wx: number, wy: number): void {
     this.externalWindX = clamp(wx, -8, 8);
     this.externalWindY = clamp(wy, -8, 8);
+  }
+
+  /**
+   * Sets periodic cat-ear / headgear twitch impulse in [-1, 1] (driven by SoftPartsRig).
+   */
+  public setEarTwitch(twitch: number): void {
+    this.earTwitchLevel = Number.isFinite(twitch) ? clamp(twitch, -1, 1) : 0;
   }
 
   /**
@@ -487,6 +495,7 @@ export class Live2DPhysicsEngine {
 
     this.externalWindX = 0;
     this.externalWindY = 0;
+    this.earTwitchLevel = 0;
     this.beatPulseLevel = 0;
     this.prevBeatPulse = 0;
     this.blinkPhase = -1;
@@ -497,7 +506,8 @@ export class Live2DPhysicsEngine {
     dtRaw: number,
     input: ParamValues,
     config: PhysicsConfig,
-    allowAutoBlink: boolean
+    allowAutoBlink: boolean,
+    earTwitch = 0
   ): ParamValues {
     const dt = clamp(dtRaw, 0.001, 0.05);
     this.elapsed += dt;
@@ -707,7 +717,13 @@ export class Live2DPhysicsEngine {
       out.ParamHairBack1 = hb1;
       out.ParamHairBack2 = hb2;
 
-      // 4e. Playful Upright Ahoge stalk (reacts to pitch/yaw/roll/happy/wind)
+      // 4e. Playful Upright Ahoge stalk (reacts to pitch/yaw/roll/happy/wind + sympathetic ear twitch)
+      const activeEarTwitch = clamp(
+        this.earTwitchLevel + (Number.isFinite(earTwitch) ? earTwitch : 0),
+        -1,
+        1
+      );
+      const earTwitchDrive = activeEarTwitch * config.earBounce;
       const happyPerk = ((out.ParamEyeLSmile + out.ParamEyeRSmile) * 0.5) * 0.18;
       const ahogeLinAccelX = headLinAccelX * 1.22 - this.smoothVy * 0.045;
       const [ahogeOut] = this.ahogeChain.step(
@@ -716,7 +732,7 @@ export class Live2DPhysicsEngine {
         ahogeLinAccelX,
         headLinAccelY,
         headAngAccelZ * 1.25,
-        totalWindX * 1.45,
+        totalWindX * 1.45 + earTwitchDrive * 2.2,
         kMult,
         dMult,
         gravityStrength
@@ -811,9 +827,11 @@ export class Live2DPhysicsEngine {
         this.beatGrooveSign * this.beatPulseLevel * 0.22;
       out.ParamHipSway = clamp(organicHip, -1.25, 1.25);
 
-      // 4j. Cybernetic Cat Ears
-      const earImpulse = (-this.smoothVy * 0.036 + Math.abs(this.smoothVz) * 0.014) * 20 * config.earBounce;
-      const earTarget = (out.ParamBreath - 0.5) * 0.14 * config.earBounce;
+      // 4j. Cybernetic Cat Ears & Headgear (with autonomous SoftPartsRig twitch injection)
+      const earImpulse =
+        (-this.smoothVy * 0.036 + Math.abs(this.smoothVz) * 0.014) * 20 * config.earBounce +
+        earTwitchDrive * 95;
+      const earTarget = (out.ParamBreath - 0.5) * 0.14 * config.earBounce + earTwitchDrive * 0.22;
       const [earOut] = this.catEarChain.step(dt, earTarget, earImpulse, kMult, dMult);
       out.ParamCatEarBounce = earOut;
 

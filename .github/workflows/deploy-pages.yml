@@ -1,8 +1,8 @@
-name: Deploy Live2D Studio to GitHub Pages
+name: Deploy Live2D Studio (Main + LivLiv Tech Endpoint) to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feat/livliv-tech"]
   workflow_dispatch:
 
 permissions:
@@ -18,23 +18,47 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout main branch (root endpoint /)
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-src
+
+      - name: Checkout feat/livliv-tech branch (/livliv/ endpoint)
+        uses: actions/checkout@v4
+        with:
+          ref: feat/livliv-tech
+          path: livliv-src
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
+          cache-dependency-path: |
+            main-src/package-lock.json
+            livliv-src/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build static bundle
+      - name: Build main studio (/)
+        working-directory: main-src
         run: |
+          npm ci
           npm run build
-          find dist -name '.DS_Store' -delete
-          touch dist/.nojekyll
+
+      - name: Build LivLiv tech studio (/livliv/)
+        working-directory: livliv-src
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble combined Pages bundle
+        run: |
+          rm -rf pages-out
+          mkdir -p pages-out/livliv
+          cp -R main-src/dist/. pages-out/
+          cp -R livliv-src/dist/. pages-out/livliv/
+          find pages-out -name '.DS_Store' -delete
+          touch pages-out/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -42,7 +66,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./pages-out
 
   deploy:
     environment:

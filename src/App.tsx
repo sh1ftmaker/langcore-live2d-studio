@@ -3,7 +3,10 @@ import { Maximize2, ZoomIn, ZoomOut, Sparkles, Sun } from 'lucide-react';
 import {
   createDefaultParams,
   EXPRESSION_PRESETS,
+  PARAM_DEFINITIONS,
   STUDIO_CHARACTERS,
+  type ActionId,
+  type BlinkSyncMode,
   type FaceTrackingConfig,
   type LightRigState,
   type ParamId,
@@ -13,6 +16,7 @@ import {
   type RigManifest,
   type StudioCharacter,
   type TrackingMode,
+  type TrackingPresetId,
   type TrackingTelemetry,
   type VowelPreset,
 } from './types/live2d';
@@ -20,6 +24,10 @@ import { Live2DPhysicsEngine } from './engine/physics';
 import { Live2DWebGLRenderer } from './engine/webglRenderer';
 import { AudioLipSyncAnalyzer, WebcamFaceTracker } from './engine/faceTracker';
 import { FacialGestureDetector, UltimateDirector } from './engine/gestureTriggers';
+import { ActionPlayer, LivelyIdle } from './engine/livelyIdle';
+import { TalkMotion } from './engine/vowelAndTalk';
+import { SoftPartsRig } from './engine/softParts';
+import { ExternalBridgeClient, GamepadTracker } from './engine/externalInputs';
 import { TopToolbar } from './components/TopToolbar';
 import { TrackingDock } from './components/TrackingDock';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -83,6 +91,15 @@ const EXPRESSION_MOOD_TINTS: Record<string, [number, number, number]> = {
   surprised: [1.02, 1.05, 1.08],
   smug: [1.03, 0.96, 1.06],
 };
+
+const PARAM_BOUNDS: Record<ParamId, [number, number]> = Object.fromEntries(
+  PARAM_DEFINITIONS.map((d) => [d.id, [d.min, d.max]])
+) as Record<ParamId, [number, number]>;
+
+function clampParam(id: ParamId, value: number): number {
+  const b = PARAM_BOUNDS[id];
+  return b ? Math.max(b[0], Math.min(b[1], value)) : value;
+}
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -158,6 +175,14 @@ export function App() {
     mouthSensitivity: 1.25,
     showLandmarks: true,
     audioLipSync: false,
+    blinkSync: 'turn',
+    trackingPreset: 'balanced',
+    talkMotion: true,
+    talkBounce: false,
+    livelyIdle: true,
+    adaptiveFps: true,
+    cheekPinchEnabled: true,
+    bridgeUrl: 'ws://127.0.0.1:8765',
   });
 
   const [partStates, setPartStates] = useState<Record<string, { visible: boolean; opacity: number }>>({});
@@ -167,6 +192,11 @@ export function App() {
   const [audioActive, setAudioActive] = useState(false);
   const [demoBeatActive, setDemoBeatActive] = useState(false);
   const [ultimateActive, setUltimateActive] = useState(false);
+  const [awayActive, setAwayActive] = useState(false);
+  const [bridgeConnected, setBridgeConnected] = useState(false);
+  const [bridgeSimulating, setBridgeSimulating] = useState<'vmc' | 'ifacial' | null>(null);
+  const [bridgePackets, setBridgePackets] = useState(0);
+  const [gamepadName, setGamepadName] = useState('');
   const [lightOrbUiPos, setLightOrbUiPos] = useState<{ x: number; y: number; autoOrbit: boolean }>({
     x: 0.28,
     y: 0.22,
@@ -197,6 +227,14 @@ export function App() {
   const audioRef = useRef<AudioLipSyncAnalyzer>(new AudioLipSyncAnalyzer());
   const gestureRef = useRef<FacialGestureDetector>(new FacialGestureDetector());
   const ultimateRef = useRef<UltimateDirector>(new UltimateDirector());
+  const livelyIdleRef = useRef<LivelyIdle>(new LivelyIdle());
+  const actionPlayerRef = useRef<ActionPlayer>(new ActionPlayer());
+  const talkMotionRef = useRef<TalkMotion>(new TalkMotion());
+  const softPartsRef = useRef<SoftPartsRig>(new SoftPartsRig());
+  const gamepadRef = useRef<GamepadTracker>(new GamepadTracker());
+  const bridgeRef = useRef<ExternalBridgeClient>(new ExternalBridgeClient());
+  const lastReactionStageRef = useRef<string>('none');
+  const pointerOnStageRef = useRef(false);
   const lightRef = useRef<LightRigState>({ ...CHARACTER_LIGHT_PRESETS[getInitialCharacterId()] });
   const isDraggingOrbRef = useRef(false);
   const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
@@ -302,6 +340,7 @@ export function App() {
       rendererRef.current = null;
       trackerRef.current.stop();
       audioRef.current.stop();
+      bridgeRef.current.disconnect();
     };
   }, []);
 
@@ -332,6 +371,7 @@ export function App() {
         setPartStates(initialParts);
         physicsRef.current.reset();
         physicsRef.current.setCharacterProfile(activeCharacterId);
+        softPartsRef.current.configureForRig(data, activeCharacterId);
         gestureRef.current.reset();
         ultimateRef.current.forceStop();
         setUltimateActive(false);
@@ -373,10 +413,15 @@ export function App() {
       if (e.pointerType === 'touch') return;
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = -((e.clientY / window.innerHeight) * 2 - 1);
+      pointerOnStageRef.current = true;
       cursorTargetRef.current = {
         x: Math.max(-1, Math.min(1, nx)),
         y: Math.max(-1, Math.min(1, ny)),
       };
+
+      // Feed LivelyIdle cursor attention model (distance from face center in face radii)
+      const distFromFace = Math.hypot((nx - 0) / 0.24, (ny - 0.22) / 0.28);
+      livelyIdleRef.current.setPointer(cursorTargetRef.current.x, cursorTargetRef.current.y, distFromFace, true);
 
       if (isDraggingOrbRef.current) {
         const lx = Math.max(-0.95, Math.min(0.95, nx));
@@ -385,6 +430,16 @@ export function App() {
         lightRef.current.y = ly;
         lightRef.current.autoOrbit = false;
         setLightOrbUiPos({ x: lx * 0.5 + 0.5, y: 0.5 - ly * 0.5, autoOrbit: false });
+        return;
+      }
+
+      // Live tactile cheek pinch dragging!
+      if (softPartsRef.current.isHolding && rendererRef.current) {
+        const mp = rendererRef.current.canvasToModel(e.clientX, e.clientY, renderOptionsRef.current);
+        if (mp) {
+          const headRollRad = ((liveParamsRef.current.ParamAngleZ ?? 0) * Math.PI) / 180;
+          softPartsRef.current.pointerMove(mp[0], mp[1], headRollRad, performance.now() / 1000);
+        }
         return;
       }
 
@@ -411,12 +466,21 @@ export function App() {
     };
     const onPointerUp = () => {
       isDraggingOrbRef.current = false;
+      if (softPartsRef.current.isHolding) {
+        softPartsRef.current.pointerUp(performance.now() / 1000);
+      }
+    };
+    const onPointerLeave = () => {
+      pointerOnStageRef.current = false;
+      livelyIdleRef.current.setPointer(0, 0, 99, false);
     };
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('mouseleave', onPointerLeave);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('mouseleave', onPointerLeave);
     };
   }, []);
 
@@ -510,6 +574,47 @@ export function App() {
       injectPoke: (partId: string, vx = 6, vy = 2) => {
         physicsRef.current.injectPoke(partId, vx, vy);
       },
+      playAction: (id: ActionId, strength = 1) => {
+        actionPlayerRef.current.play(id, strength);
+        setAwayActive(actionPlayerRef.current.isAway);
+      },
+      setTrackingPreset: (preset: TrackingPresetId) => {
+        setTrackingConfig((c) => ({ ...c, trackingPreset: preset }));
+      },
+      setBlinkSync: (blinkSync: BlinkSyncMode) => {
+        setTrackingConfig((c) => ({ ...c, blinkSync }));
+      },
+      pinchCheek: (side: 'L' | 'R', dx = 36, dy = 14) => {
+        const rig = manifestRef.current;
+        if (!rig) return;
+        const nowSec = performance.now() / 1000;
+        const cx = (side === 'L' ? rig.eyeLCenter[0] - 0.025 : rig.eyeRCenter[0] + 0.025) * rig.canvasWidth;
+        const cy = (rig.eyeLCenter[1] * 0.42 + rig.mouthCenter[1] * 0.58) * rig.canvasHeight;
+        softPartsRef.current.pointerDown(cx, cy, nowSec);
+        softPartsRef.current.pointerMove(cx + dx, cy + dy, 0, nowSec + 0.05);
+      },
+      releaseCheek: () => {
+        softPartsRef.current.pointerUp(performance.now() / 1000);
+      },
+      startBridgeSim: (protocol: 'vmc' | 'ifacial' = 'vmc') => {
+        bridgeRef.current.startSimulator(protocol);
+        setBridgeSimulating(protocol);
+        setBridgeConnected(true);
+        setTrackingMode('bridge');
+      },
+      stopBridgeSim: () => {
+        bridgeRef.current.stopSimulator();
+        setBridgeSimulating(null);
+        setBridgeConnected(bridgeRef.current.getStatus().connected);
+      },
+      getLivLivState: () => ({
+        away: actionPlayerRef.current.isAway,
+        awayWeight: actionPlayerRef.current.awayWeight,
+        cheekHolding: softPartsRef.current.isHolding,
+        bridge: bridgeRef.current.getStatus(),
+        talkAct: talkMotionRef.current.act,
+        params: { ...liveParamsRef.current },
+      }),
     };
     return () => {
       delete win.__studioDemo;
@@ -623,29 +728,73 @@ export function App() {
         }
       }
 
+      const tSec = now / 1000;
       const mode = trackingModeRef.current;
+      const tCfg = trackingConfigRef.current;
       const working: ParamValues = { ...manualParamsRef.current };
       let allowAutoBlink = true;
+      let externalHeadActive = false;
+      let speechLevelForTalkMotion = 0;
+
+      // 1. LivelyIdle non-repeating fBm + spring follow-through + double-blinks + cursor attention
+      const livelyIdle = livelyIdleRef.current;
+      livelyIdle.enabled = tCfg.livelyIdle;
+      livelyIdle.tracked = mode === 'webcam' || mode === 'bridge' || mode === 'gamepad';
+      livelyIdle.hold = softPartsRef.current.isHolding;
+      livelyIdle.busy = actionPlayerRef.current.busy || talkMotionRef.current.act > 0.25;
 
       if (mode === 'cursor') {
-        const cAlpha = 1 - Math.exp(-8.5 * dt);
-        cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
-        cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
-        const cx = cursorSmoothRef.current.x;
-        const cy = cursorSmoothRef.current.y;
+        if (tCfg.livelyIdle) {
+          const idleOut = livelyIdle.step(tSec, dt);
+          for (const [k, v] of Object.entries(idleOut.params)) {
+            const id = k as ParamId;
+            if (id === 'ParamEyeLOpen' || id === 'ParamEyeROpen') {
+              working[id] = Math.min(working[id], v as number);
+            } else if (id === 'ParamBrowLY' || id === 'ParamBrowRY') {
+              working[id] = clampParam(id, working[id] + (v as number));
+            } else if (id === 'ParamBreath') {
+              working[id] = v as number;
+            } else {
+              working[id] = v as number;
+            }
+          }
+          // Add responsive cursor lead on top of LivelyIdle so cursor feel remains ultra lively & wide!
+          const cAlpha = 1 - Math.exp(-8.5 * dt);
+          cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
+          cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
+          const cx = cursorSmoothRef.current.x;
+          const cy = cursorSmoothRef.current.y;
+          if (pointerOnStageRef.current) {
+            working.ParamAngleX = clampParam('ParamAngleX', working.ParamAngleX + cx * 24);
+            working.ParamAngleY = clampParam('ParamAngleY', working.ParamAngleY + cy * 18);
+            working.ParamAngleZ = clampParam('ParamAngleZ', working.ParamAngleZ - cx * 8.5);
+            working.ParamBodyAngleX = clampParam('ParamBodyAngleX', working.ParamBodyAngleX + cx * 12);
+            working.ParamBodyAngleY = clampParam('ParamBodyAngleY', working.ParamBodyAngleY + cy * 6);
+            working.ParamBodyAngleZ = clampParam('ParamBodyAngleZ', working.ParamBodyAngleZ - cx * 7.5);
+            working.ParamArmL = -cx * 0.16 + cy * 0.08;
+            working.ParamArmR = cx * 0.16 + cy * 0.08;
+          }
+          allowAutoBlink = false; // LivelyIdle handles natural 1-in-6 double blinks & gaze-shift blinks!
+        } else {
+          const cAlpha = 1 - Math.exp(-8.5 * dt);
+          cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
+          cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
+          const cx = cursorSmoothRef.current.x;
+          const cy = cursorSmoothRef.current.y;
 
-        working.ParamAngleX = cx * 36;
-        working.ParamAngleY = cy * 26;
-        working.ParamAngleZ = cx * -13.5;
-        working.ParamBodyAngleX = cx * 16.5;
-        working.ParamBodyAngleY = cy * 8.5;
-        working.ParamBodyAngleZ = cx * -10.5;
-        working.ParamEyeBallX = cx * 0.92;
-        working.ParamEyeBallY = cy * 0.80;
-        working.ParamArmL = -cx * 0.18 + cy * 0.10;
-        working.ParamArmR = cx * 0.18 + cy * 0.10;
+          working.ParamAngleX = cx * 36;
+          working.ParamAngleY = cy * 26;
+          working.ParamAngleZ = cx * -13.5;
+          working.ParamBodyAngleX = cx * 16.5;
+          working.ParamBodyAngleY = cy * 8.5;
+          working.ParamBodyAngleZ = cx * -10.5;
+          working.ParamEyeBallX = cx * 0.92;
+          working.ParamEyeBallY = cy * 0.80;
+          working.ParamArmL = -cx * 0.18 + cy * 0.10;
+          working.ParamArmR = cx * 0.18 + cy * 0.10;
+        }
       } else if (mode === 'demo') {
-        const t = now / 1000;
+        const t = tSec;
         working.ParamAngleX = Math.sin(t * 0.92) * 16 + Math.sin(t * 0.37) * 4;
         working.ParamAngleY = Math.sin(t * 1.2) * 8;
         working.ParamAngleZ = Math.cos(t * 0.78) * 7.5;
@@ -656,7 +805,6 @@ export function App() {
         working.ParamArmR = Math.sin(t * 1.15 + 0.6) * 0.2;
         working.ParamEyeBallX = Math.sin(t * 1.35) * 0.7;
         working.ParamEyeBallY = Math.sin(t * 0.85) * 0.32;
-        // Expressive multi-syllable conversational talking cadence (cycles A / I / U / E / O / M-B-P / smirk!)
         const phrasePhase = t * 0.72;
         const talkGate = Math.max(0, Math.min(1, (Math.sin(phrasePhase) + 0.25) * 1.4));
         const sylWave = Math.sin(t * 6.4) * 0.55 + Math.sin(t * 10.3 + 0.7) * 0.45;
@@ -667,10 +815,12 @@ export function App() {
         const iWeight = Math.max(0, 1 - Math.abs(vowelCycle - 1.1) * 1.5) * talkGate;
         const mbpClosure = talkGate > 0.2 && sylWave < -0.35 ? Math.min(1, (-sylWave - 0.35) * 2.1) : 0;
 
-        working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, syllable * 0.78 * (1 - mbpClosure * 0.9));
+        const demoOpen = syllable * 0.78 * (1 - mbpClosure * 0.9);
+        speechLevelForTalkMotion = demoOpen;
+        working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, demoOpen);
         working.ParamMouthFunnel = Math.max(working.ParamMouthFunnel, oWeight * 0.82);
         working.ParamMouthPucker = Math.max(working.ParamMouthPucker, uWeight * 0.76);
-        working.ParamMouthShrug = Math.max(working.ParamMouthShrug, (iWeight * 0.52 + syllable * 0.16));
+        working.ParamMouthShrug = Math.max(working.ParamMouthShrug, iWeight * 0.52 + syllable * 0.16);
         working.ParamMouthPress = Math.max(working.ParamMouthPress, mbpClosure * 0.72);
         working.ParamMouthForm = lerp(
           working.ParamMouthForm,
@@ -685,34 +835,163 @@ export function App() {
         const mock = mockTrackingRef.current;
         latestTelemetry = mock.telemetry;
         allowAutoBlink = false;
+        externalHeadActive = true;
         Object.assign(working, mock.params);
-        drawLandmarksOverlay(mock.landmarks, trackingConfigRef.current.privacyMode);
+        drawLandmarksOverlay(mock.landmarks, tCfg.privacyMode);
       } else if (mode === 'webcam' && trackerRef.current.isRunning()) {
-        const { params: tracked, telemetry: tel } = trackerRef.current.step(
-          trackingConfigRef.current
-        );
+        const { params: tracked, telemetry: tel } = trackerRef.current.step(tCfg);
         latestTelemetry = tel;
         if (tracked && tel.faceDetected) {
           allowAutoBlink = false;
+          externalHeadActive = true;
           Object.assign(working, tracked);
         }
-        drawLandmarksOverlay(
-          trackerRef.current.getLandmarks(),
-          trackingConfigRef.current.privacyMode
-        );
+        drawLandmarksOverlay(trackerRef.current.getLandmarks(), tCfg.privacyMode);
+      } else if (mode === 'gamepad') {
+        const gp = gamepadRef.current.step(dt);
+        if (gp.triggeredAction) {
+          actionPlayerRef.current.play(gp.triggeredAction);
+        }
+        if (gp.connected) {
+          externalHeadActive = true;
+          Object.assign(working, gp.params);
+          latestTelemetry = {
+            active: true,
+            fps: renderFps,
+            faceDetected: true,
+            confidence: 1,
+            headYaw: gp.params.ParamAngleX ?? 0,
+            headPitch: gp.params.ParamAngleY ?? 0,
+            headRoll: gp.params.ParamAngleZ ?? 0,
+            jawOpen: gp.params.ParamMouthOpenY ?? 0,
+            eyeBlinkL: 1 - (gp.params.ParamEyeLOpen ?? 1),
+            eyeBlinkR: 1 - (gp.params.ParamEyeROpen ?? 1),
+            activeSource: 'gamepad',
+            gamepadName: gp.name,
+          };
+        }
+      } else if (mode === 'bridge') {
+        const br = bridgeRef.current.step(dt);
+        const st = bridgeRef.current.getStatus();
+        if (br.active) {
+          externalHeadActive = true;
+          allowAutoBlink = false;
+          Object.assign(working, br.params);
+          latestTelemetry = {
+            active: true,
+            fps: st.fps || 60,
+            faceDetected: true,
+            confidence: 0.99,
+            headYaw: br.params.ParamAngleX ?? 0,
+            headPitch: br.params.ParamAngleY ?? 0,
+            headRoll: br.params.ParamAngleZ ?? 0,
+            jawOpen: br.params.ParamMouthOpenY ?? 0,
+            eyeBlinkL: 1 - (br.params.ParamEyeLOpen ?? 1),
+            eyeBlinkR: 1 - (br.params.ParamEyeROpen ?? 1),
+            activeSource: st.simulating ? 'sim' : st.protocol === 'ifacial' ? 'ifacial' : 'vmc',
+            bridgeConnected: st.connected || st.simulating,
+            bridgePackets: st.packets,
+          };
+        }
       }
 
+      let currentVowelCue = 0;
       if (audioActiveRef.current) {
         const lip = audioRef.current.getLipSyncFrame();
+        currentVowelCue = lip.vowelCue;
+        speechLevelForTalkMotion = Math.max(speechLevelForTalkMotion, lip.open);
         if (lip.active) {
           working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, lip.open);
           working.ParamMouthFunnel = Math.max(working.ParamMouthFunnel, lip.funnel);
           working.ParamMouthPucker = Math.max(working.ParamMouthPucker, lip.pucker);
           working.ParamMouthShrug = Math.max(working.ParamMouthShrug, lip.shrug);
           working.ParamMouthPress = Math.max(working.ParamMouthPress, lip.press);
-          const blendW = mode === 'webcam' ? 0.35 : 0.78;
+          const blendW = mode === 'webcam' ? 0.35 : 0.82;
           working.ParamMouthForm = lerp(working.ParamMouthForm, lip.form, blendW);
         }
+      }
+
+      // 2. LivLiv TalkMotion speech co-articulation (syllable nods, phrase turns, brow raises, pause-blinks!)
+      const tm = talkMotionRef.current;
+      tm.amount = tCfg.talkMotion ? (externalHeadActive ? 0.35 : 1.0) : 0;
+      tm.bounce = tCfg.talkMotion && tCfg.talkBounce;
+      if (tCfg.talkMotion && speechLevelForTalkMotion > 0.01) {
+        const talkOffsets = tm.update(
+          speechLevelForTalkMotion,
+          dt,
+          working.ParamEyeBallX,
+          working.ParamEyeBallY
+        );
+        for (const [k, v] of Object.entries(talkOffsets)) {
+          const id = k as ParamId;
+          working[id] = clampParam(id, working[id] + (v as number));
+        }
+        if (tm.pauseBlink) {
+          livelyIdleRef.current.triggerBlink(tSec);
+        }
+      } else {
+        tm.update(0, dt, working.ParamEyeBallX, working.ParamEyeBallY);
+      }
+
+      // 3. LivLiv One-Shot ActionPlayer overlays (nod / shake / tilt / hop / shy / away AFK pose)
+      const actOut = actionPlayerRef.current.update(tSec, dt);
+      for (const [k, v] of Object.entries(actOut.offsets)) {
+        const id = k as ParamId;
+        working[id] = clampParam(id, working[id] + (v as number));
+      }
+      if (actOut.awayWeight > 0.001) {
+        for (const [k, v] of Object.entries(actOut.awayPose)) {
+          const id = k as ParamId;
+          working[id] = lerp(working[id], v as number, actOut.awayWeight);
+        }
+        allowAutoBlink = false;
+      }
+
+      // 4. LivLiv SoftPartsRig (Tactile Cheek Pinch/Dent + Escalating Reactions + Periodic Cat-Ear Twitch)
+      const softOut = softPartsRef.current.step(dt, tSec);
+      rendererRef.current?.setCheekDeform(tCfg.cheekPinchEnabled ? softOut.cheek : null);
+      physicsRef.current.setEarTwitch(softOut.earTwitch);
+
+      if (softOut.reaction.stage !== 'none') {
+        if (softOut.reaction.stage === 'poke' || softOut.reaction.stage === 'hold') {
+          working.ParamCheek = Math.max(working.ParamCheek, 0.88);
+          working.ParamBrowLAngle = lerp(working.ParamBrowLAngle, 0.45, 0.55);
+          working.ParamBrowRAngle = lerp(working.ParamBrowRAngle, 0.45, 0.55);
+        } else if (softOut.reaction.stage === 'many') {
+          working.ParamCheek = Math.max(working.ParamCheek, 0.95);
+          working.ParamBrowLY = lerp(working.ParamBrowLY, -0.65, 0.65);
+          working.ParamBrowRY = lerp(working.ParamBrowRY, -0.65, 0.65);
+          working.ParamBrowLAngle = lerp(working.ParamBrowLAngle, -0.75, 0.65);
+          working.ParamBrowRAngle = lerp(working.ParamBrowRAngle, -0.75, 0.65);
+        } else if (softOut.reaction.stage === 'tap') {
+          working.ParamCheek = Math.max(working.ParamCheek, 0.62);
+        }
+        if (softOut.reaction.stage !== lastReactionStageRef.current) {
+          lastReactionStageRef.current = softOut.reaction.stage;
+          if (softOut.reaction.stage === 'poke') {
+            showToast('Shy! (3x cheek pinch)');
+            actionPlayerRef.current.play('shy', 0.65);
+          } else if (softOut.reaction.stage === 'many') {
+            showToast('Flustered! (6x cheek pinch)');
+            actionPlayerRef.current.play('shake', 0.75);
+          } else if (softOut.reaction.stage === 'hold') {
+            showToast('Squishy cheek hold!');
+          }
+        }
+      } else {
+        lastReactionStageRef.current = 'none';
+      }
+
+      // Vertical hop offset from Actions + Speech Bounce (bottom-edge safe in renderer!)
+      const hopY = actOut.yOffset + (tCfg.talkBounce ? tm.hop : 0);
+      rendererRef.current?.setVerticalOffset(hopY);
+
+      if (latestTelemetry) {
+        latestTelemetry = {
+          ...latestTelemetry,
+          vowelCue: currentVowelCue,
+          talkActive: tm.act > 0.15,
+        };
       }
 
       // 1-Click Per-Character Ultimate Choreography Timeline
@@ -859,6 +1138,13 @@ export function App() {
           uiSyncAccum = 0;
           setUiParams({ ...finalParams });
           setUltimateActive(ultimateRef.current.isActive());
+          setAwayActive(actionPlayerRef.current.isAway);
+          const brStatus = bridgeRef.current.getStatus();
+          setBridgeConnected(brStatus.connected || brStatus.simulating);
+          setBridgePackets(brStatus.packets);
+          const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+          const firstPad = Array.from(pads).find((p) => p && p.connected);
+          setGamepadName(firstPad ? firstPad.id : '');
           if (lightRef.current.autoOrbit && renderOptionsRef.current.lightOrbVisible) {
             setLightOrbUiPos({
               x: lightRef.current.x * 0.5 + 0.5,
@@ -870,6 +1156,8 @@ export function App() {
         if (latestTelemetry) {
           lastDetectedState = latestTelemetry.faceDetected;
           setTelemetry(latestTelemetry);
+        } else if (audioActiveRef.current) {
+          setTelemetry((prev) => ({ ...prev, vowelCue: currentVowelCue, talkActive: tm.act > 0.15 }));
         }
       }
     };
@@ -1074,8 +1362,55 @@ export function App() {
     }));
   };
 
+  const handlePlayAction = useCallback((id: ActionId) => {
+    actionPlayerRef.current.play(id, 1);
+    setAwayActive(actionPlayerRef.current.isAway);
+  }, []);
+
+  const handleToggleBridgeConnect = useCallback(() => {
+    const st = bridgeRef.current.getStatus();
+    if (st.connected) {
+      bridgeRef.current.disconnect();
+      setBridgeConnected(false);
+      setBridgeSimulating(null);
+      showToast('VMC / iPhone Bridge Disconnected');
+    } else {
+      bridgeRef.current.stopSimulator();
+      setBridgeSimulating(null);
+      bridgeRef.current.connect(trackingConfigRef.current.bridgeUrl || 'ws://127.0.0.1:8765');
+      setTrackingMode('bridge');
+      showToast(`Connecting ${trackingConfigRef.current.bridgeUrl}...`);
+    }
+  }, [showToast]);
+
+  const handleToggleBridgeSim = useCallback(
+    (protocol: 'vmc' | 'ifacial') => {
+      if (bridgeSimulating === protocol) {
+        bridgeRef.current.stopSimulator();
+        setBridgeSimulating(null);
+        setBridgeConnected(bridgeRef.current.getStatus().connected);
+        showToast('Protocol Simulator Stopped');
+      } else {
+        bridgeRef.current.startSimulator(protocol);
+        setBridgeSimulating(protocol);
+        setBridgeConnected(true);
+        setTrackingMode('bridge');
+        showToast(protocol === 'vmc' ? 'Simulating VMC / OSC Stream' : 'Simulating iPhone iFacialMocap Stream');
+      }
+    },
+    [bridgeSimulating, showToast]
+  );
+
   const handleStageMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
+    // Check tactile LivLiv cheek pinch FIRST before stage drag-pan!
+    if (trackingConfigRef.current.cheekPinchEnabled && rendererRef.current) {
+      const mp = rendererRef.current.canvasToModel(e.clientX, e.clientY, renderOptionsRef.current);
+      if (mp && softPartsRef.current.pointerDown(mp[0], mp[1], performance.now() / 1000)) {
+        rendererRef.current.spawnFXBurst('hearts', mp[0], mp[1], 5);
+        return;
+      }
+    }
     isDraggingRef.current = true;
     dragStartRef.current = {
       x: e.clientX,
@@ -1097,6 +1432,11 @@ export function App() {
   };
 
   const handleStageMouseUp = (e: React.MouseEvent) => {
+    if (softPartsRef.current.isHolding) {
+      softPartsRef.current.pointerUp(performance.now() / 1000);
+      isDraggingRef.current = false;
+      return;
+    }
     if (isDraggingRef.current && Math.hypot(e.clientX - dragStartRef.current.x, e.clientY - dragStartRef.current.y) < 6) {
       // Quick click poke interaction on avatar (cheek poke / ahoge flick / hair / cape / bust!)
       if (rendererRef.current) {
@@ -1238,6 +1578,8 @@ export function App() {
             onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
             onSnapshot={handleSnapshot}
             faceDetected={telemetry.faceDetected}
+            bridgeConnected={bridgeConnected}
+            gamepadConnected={Boolean(gamepadName)}
             ultimateActive={ultimateActive}
             onTriggerUltimate={handleTriggerUltimate}
             demoBeatActive={demoBeatActive}
@@ -1251,6 +1593,15 @@ export function App() {
             onSelectExpression={handleSelectExpression}
             activeVowelId={activeVowelId}
             onSelectVowel={handleSelectVowel}
+            trackingMode={trackingMode}
+            onPlayAction={handlePlayAction}
+            awayActive={awayActive}
+            bridgeConnected={bridgeConnected}
+            bridgeSimulating={bridgeSimulating}
+            bridgePackets={bridgePackets}
+            onToggleBridgeConnect={handleToggleBridgeConnect}
+            onToggleBridgeSim={handleToggleBridgeSim}
+            gamepadName={gamepadName}
             trackingConfig={trackingConfig}
             onChangeTrackingConfig={(patch) => setTrackingConfig((c) => ({ ...c, ...patch }))}
             telemetry={telemetry}
@@ -1258,6 +1609,8 @@ export function App() {
             onToggleCamera={handleToggleCamera}
             onCalibrate={() => {
               trackerRef.current.calibrateNeutral();
+              gamepadRef.current.calibrate();
+              bridgeRef.current.calibrate();
               showToast('已校准');
             }}
             onToggleAudioLipSync={() => void handleToggleAudioLipSync()}
@@ -1318,8 +1671,18 @@ export function App() {
           onToggleCamera={handleToggleCamera}
           onCalibrate={() => {
             trackerRef.current.calibrateNeutral();
+            gamepadRef.current.calibrate();
+            bridgeRef.current.calibrate();
             showToast('已校准');
           }}
+          onPlayAction={handlePlayAction}
+          awayActive={awayActive}
+          bridgeConnected={bridgeConnected}
+          bridgeSimulating={bridgeSimulating}
+          bridgePackets={bridgePackets}
+          onToggleBridgeConnect={handleToggleBridgeConnect}
+          onToggleBridgeSim={handleToggleBridgeSim}
+          gamepadName={gamepadName}
           onToggleAudioLipSync={() => void handleToggleAudioLipSync()}
           audioActive={audioActive}
           videoRef={videoRef}

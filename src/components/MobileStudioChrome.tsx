@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FlipHorizontal2,
+  Gamepad2,
   Grid3X3,
   Hand,
   Layers,
@@ -15,6 +16,7 @@ import {
   MicOff,
   Moon,
   Music,
+  Radio,
   RotateCcw,
   Shield,
   Sliders,
@@ -28,6 +30,7 @@ import {
   X,
   Zap,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   ZoomIn,
 } from 'lucide-react';
@@ -36,6 +39,8 @@ import {
   PARAM_DEFINITIONS,
   STUDIO_CHARACTERS,
   VOWEL_PRESETS,
+  type ActionId,
+  type BlinkSyncMode,
   type FaceTrackingConfig,
   type Live2DPartMeta,
   type ParamGroupId,
@@ -46,6 +51,7 @@ import {
   type RigManifest,
   type StudioCharacter,
   type TrackingMode,
+  type TrackingPresetId,
   type TrackingTelemetry,
   type VowelPreset,
 } from '../types/live2d';
@@ -105,7 +111,38 @@ export interface MobileStudioChromeProps {
   physicsConfig: PhysicsConfig;
   onChangePhysics: (patch: Partial<PhysicsConfig>) => void;
   onExportRigJson: () => void;
+  // LivLiv tech controls
+  onPlayAction?: (id: ActionId) => void;
+  awayActive?: boolean;
+  bridgeConnected?: boolean;
+  bridgeSimulating?: 'vmc' | 'ifacial' | null;
+  bridgePackets?: number;
+  onToggleBridgeConnect?: () => void;
+  onToggleBridgeSim?: (protocol: 'vmc' | 'ifacial') => void;
+  gamepadName?: string;
 }
+
+const MOBILE_ACTIONS: Array<{ id: ActionId; en: string; zh: string }> = [
+  { id: 'nod', en: 'Nod', zh: '点头' },
+  { id: 'shake', en: 'Shake', zh: '摇头' },
+  { id: 'tilt', en: 'Tilt', zh: '歪头' },
+  { id: 'hop', en: 'Hop', zh: '跳' },
+  { id: 'shy', en: 'Shy', zh: '害羞' },
+  { id: 'away', en: 'AFK', zh: '暂离' },
+];
+
+const MOBILE_CURVE_PRESETS: Array<{ id: TrackingPresetId; en: string; zh: string }> = [
+  { id: 'balanced', en: 'Balanced', zh: '均衡' },
+  { id: 'snappy_anime', en: 'Snappy', zh: '灵敏' },
+  { id: 'wide_vtuber', en: 'Wide', zh: '广域' },
+  { id: 'cinematic', en: 'Cinema', zh: '电影' },
+];
+
+const MOBILE_BLINK_SYNC: Array<{ id: BlinkSyncMode; en: string; zh: string }> = [
+  { id: 'turn', en: 'Turn', zh: '转头' },
+  { id: 'always', en: 'Always', zh: '始终' },
+  { id: 'off', en: 'Off', zh: '关闭' },
+];
 
 const MODE_ITEMS: Array<{ id: TrackingMode; label: string; icon: React.ReactNode }> = [
   { id: 'cursor', label: '跟随', icon: <Hand className="w-3.5 h-3.5" /> },
@@ -234,8 +271,19 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
   physicsConfig,
   onChangePhysics,
   onExportRigJson,
+  onPlayAction,
+  awayActive = false,
+  bridgeConnected = false,
+  bridgeSimulating = null,
+  bridgePackets = 0,
+  onToggleBridgeConnect,
+  onToggleBridgeSim,
+  gamepadName,
 }) => {
-  const { t, getModeLabel, getPartLabel } = useI18n();
+  const { t, locale, getModeLabel, getPartLabel } = useI18n();
+  const isZh = t.expressions === '表情' && locale !== 'ja';
+  const resolvedPackets = bridgePackets || telemetry.bridgePackets || 0;
+  const resolvedGamepadName = gamepadName || telemetry.gamepadName || '';
   const [paramGroup, setParamGroup] = useState<ParamGroupId>('head');
   const [partFilter, setPartFilter] = useState<PartFilter>('all');
   const [previewPartId, setPreviewPartId] = useState<string | null>(null);
@@ -631,6 +679,18 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                     )}
                   </span>
                 )}
+                {activeSheet === 'tracking' && telemetry.active && telemetry.isDark && (
+                  <span
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1"
+                    style={{
+                      background: 'rgba(180, 83, 9, 0.85)',
+                      color: '#FEF3C7',
+                    }}
+                  >
+                    <AlertTriangle className="w-2.5 h-2.5" />
+                    {isZh ? '光线偏暗' : 'Low Light'}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -840,6 +900,40 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                     })}
                   </div>
                 </div>
+
+                {/* 1-Click Actions Row */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    {isZh ? '快捷动作' : '1-Click Actions'}
+                  </span>
+                  <div className="grid grid-cols-6 gap-1">
+                    {MOBILE_ACTIONS.map((act) => {
+                      const isAwayActive = act.id === 'away' && awayActive;
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          onClick={() => onPlayAction?.(act.id)}
+                          aria-pressed={act.id === 'away' ? awayActive : undefined}
+                          className="md3-interactive h-9 rounded-[10px] text-[11px] font-medium flex items-center justify-center cursor-pointer truncate px-0.5"
+                          style={{
+                            background: isAwayActive
+                              ? 'var(--md-sys-color-tertiary-container)'
+                              : 'var(--md-sys-color-surface-container)',
+                            color: isAwayActive
+                              ? 'var(--md-sys-color-on-tertiary-container)'
+                              : 'var(--md-sys-color-on-surface)',
+                            border: isAwayActive
+                              ? '1px solid var(--md-sys-color-tertiary)'
+                              : '1px solid var(--md-sys-color-outline-variant)',
+                          }}
+                        >
+                          {isZh ? act.zh : act.en}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1014,6 +1108,158 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                       </button>
                     );
                   })}
+                </div>
+
+                {/* LivLiv Tuning: Curve Preset + Blink Sync + VMC / iPhone Sim */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10.5px] font-medium text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                      {isZh ? '响应曲线' : 'Curve'}
+                    </span>
+                    <div
+                      className="grid grid-cols-4 gap-0.5 p-0.5 rounded-[10px] flex-1"
+                      style={{
+                        background: 'var(--md-sys-color-surface-container)',
+                        border: '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      {MOBILE_CURVE_PRESETS.map((preset) => {
+                        const active = trackingConfig.trackingPreset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => onChangeTrackingConfig({ trackingPreset: preset.id })}
+                            className="md3-interactive h-6.5 rounded-[7px] text-[10px] font-semibold cursor-pointer truncate px-0.5"
+                            style={{
+                              background: active ? 'var(--md-sys-color-primary-container)' : 'transparent',
+                              color: active
+                                ? 'var(--md-sys-color-on-primary-container)'
+                                : 'var(--md-sys-color-on-surface-variant)',
+                            }}
+                          >
+                            {isZh ? preset.zh : preset.en}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10.5px] font-medium text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                      {isZh ? '眨眼同步' : 'Blink Sync'}
+                    </span>
+                    <div
+                      className="grid grid-cols-3 gap-0.5 p-0.5 rounded-[10px] flex-1"
+                      style={{
+                        background: 'var(--md-sys-color-surface-container)',
+                        border: '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      {MOBILE_BLINK_SYNC.map((opt) => {
+                        const active = trackingConfig.blinkSync === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeTrackingConfig({ blinkSync: opt.id })}
+                            className="md3-interactive h-6.5 rounded-[7px] text-[10px] font-semibold cursor-pointer truncate px-1"
+                            style={{
+                              background: active
+                                ? 'var(--md-sys-color-secondary-container)'
+                                : 'transparent',
+                              color: active
+                                ? 'var(--md-sys-color-on-secondary-container)'
+                                : 'var(--md-sys-color-on-surface-variant)',
+                            }}
+                          >
+                            {isZh ? opt.zh : opt.en}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* VMC / iPhone Sim + Bridge Status */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleBridgeSim?.('vmc')}
+                      aria-pressed={bridgeSimulating === 'vmc'}
+                      className="md3-interactive flex-1 h-8 rounded-[10px] text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          bridgeSimulating === 'vmc'
+                            ? 'var(--md-sys-color-primary-container)'
+                            : 'var(--md-sys-color-surface-container)',
+                        color:
+                          bridgeSimulating === 'vmc'
+                            ? 'var(--md-sys-color-on-primary-container)'
+                            : 'var(--md-sys-color-on-surface)',
+                        border:
+                          bridgeSimulating === 'vmc'
+                            ? '1px solid var(--md-sys-color-primary)'
+                            : '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      <Radio className="w-3 h-3" />
+                      <span>Sim VMC</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleBridgeSim?.('ifacial')}
+                      aria-pressed={bridgeSimulating === 'ifacial'}
+                      className="md3-interactive flex-1 h-8 rounded-[10px] text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          bridgeSimulating === 'ifacial'
+                            ? 'var(--md-sys-color-secondary-container)'
+                            : 'var(--md-sys-color-surface-container)',
+                        color:
+                          bridgeSimulating === 'ifacial'
+                            ? 'var(--md-sys-color-on-secondary-container)'
+                            : 'var(--md-sys-color-on-surface)',
+                        border:
+                          bridgeSimulating === 'ifacial'
+                            ? '1px solid var(--md-sys-color-secondary)'
+                            : '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      <Radio className="w-3 h-3" />
+                      <span>Sim iPhone</span>
+                    </button>
+                    {onToggleBridgeConnect && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleBridgeConnect()}
+                        className="md3-interactive h-8 px-2.5 rounded-[10px] text-[10.5px] font-semibold cursor-pointer shrink-0"
+                        style={{
+                          background: bridgeConnected
+                            ? 'var(--md-sys-color-tertiary-container)'
+                            : 'var(--md-sys-color-surface-container)',
+                          color: bridgeConnected
+                            ? 'var(--md-sys-color-on-tertiary-container)'
+                            : 'var(--md-sys-color-on-surface-variant)',
+                          border: '1px solid var(--md-sys-color-outline-variant)',
+                        }}
+                      >
+                        {bridgeConnected ? `${resolvedPackets} pkt` : 'WS'}
+                      </button>
+                    )}
+                  </div>
+
+                  {resolvedGamepadName && (
+                    <div
+                      className="px-2.5 py-1.5 rounded-[10px] text-[10.5px] flex items-center gap-1.5"
+                      style={{
+                        background: 'var(--md-sys-color-surface-container)',
+                        border: '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)] shrink-0" />
+                      <span className="truncate font-medium">{resolvedGamepadName}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-0.5">

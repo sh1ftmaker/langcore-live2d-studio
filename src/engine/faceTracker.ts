@@ -4,9 +4,12 @@ import type {
   FaceTrackingConfig,
   ParamId,
   ParamValues,
+  TrackingPresetId,
   TrackingTelemetry,
 } from '../types/live2d';
 import { OneEuroFilter } from './bezierWarp';
+import { TrackingFilter } from './trackingProfile';
+import { MouthHysteresis, VowelCue } from './vowelAndTalk';
 
 interface CalibrationOffsets {
   yaw: number;
@@ -20,6 +23,8 @@ interface CalibrationOffsets {
   eyeSpan: number;
   faceCx: number;
   faceCy: number;
+  blinkRestL: number;
+  blinkRestR: number;
 }
 
 export interface AudioLipSyncFrame {
@@ -30,6 +35,30 @@ export interface AudioLipSyncFrame {
   pucker: number;
   shrug: number;
   press: number;
+  vowelCue: number;
+}
+
+const CALIB_STORAGE_KEY = 'langcore_livliv_face_calib_v1';
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function calcStdDev(xs: number[]): number {
+  if (!xs.length) return 999;
+  let mean = 0;
+  for (let i = 0; i < xs.length; i++) mean += xs[i];
+  mean /= xs.length;
+  let v = 0;
+  for (let i = 0; i < xs.length; i++) v += (xs[i] - mean) * (xs[i] - mean);
+  return Math.sqrt(v / xs.length);
+}
+
+function calcMedian(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[s.length >> 1];
 }
 
 const WASM_LOCAL = './mediapipe/wasm';
@@ -161,9 +190,19 @@ export class WebcamFaceTracker {
     eyeSpan: 0.16,
     faceCx: 0.5,
     faceCy: 0.5,
+    blinkRestL: 0.04,
+    blinkRestR: 0.04,
   };
   private autoCalibFrames = 0;
+  private autoCalibrated = false;
   private lastRawPose: CalibrationOffsets = { ...this.calibration };
+  private recentPoses: CalibrationOffsets[] = [];
+  private detectMs = 0;
+  private detectAt = 0;
+  private isDark = false;
+  private lightCtx: CanvasRenderingContext2D | null | undefined = undefined;
+  private trackingFilter = new TrackingFilter('balanced');
+  private activePreset: TrackingPresetId = 'balanced';
   private filters = new Map<ParamId, OneEuroFilter>();
   private leanZFilter = new OneEuroFilter(1.2, 0.05);
   private posXFilter = new OneEuroFilter(1.3, 0.06);
@@ -173,6 +212,75 @@ export class WebcamFaceTracker {
   private smoothedPosY = 0;
   private smoothed: Partial<ParamValues> = {};
   private latestLandmarks: Array<{ x: number; y: number; z: number }> = [];
+
+  private restoreCalibration(): void {
+    try {
+      const raw = localStorage.getItem(CALIB_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<CalibrationOffsets>;
+      if (typeof parsed.yaw === 'number' && Number.isFinite(parsed.yaw) && typeof parsed.eyeSpan === 'number') {
+        this.calibration = {
+          ...this.calibration,
+          ...parsed,
+          blinkRestL: clamp(parsed.blinkRestL ?? 0.04, 0, 0.45),
+          blinkRestR: clamp(parsed.blinkRestR ?? 0.04, 0, 0.45),
+        };
+        this.autoCalibrated = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private saveCalibration(): void {
+    try {
+      localStorage.setItem(CALIB_STORAGE_KEY, JSON.stringify(this.calibration));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private applyMedianCalibration(samples: CalibrationOffsets[]): void {
+    if (!samples.length) return;
+    const med = (k: keyof CalibrationOffsets) => calcMedian(samples.map((p) => p[k]));
+    this.calibration = {
+      yaw: med('yaw'),
+      pitch: med('pitch'),
+      roll: med('roll'),
+      mouthOpen: Math.min(0.18, med('mouthOpen')),
+      lipGap: Math.min(0.05, med('lipGap')),
+      lipWidth: Math.max(0.24, med('lipWidth')),
+      lipCornerLift: med('lipCornerLift'),
+      mouthForm: med('mouthForm'),
+      eyeSpan: Math.max(0.04, med('eyeSpan')),
+      faceCx: med('faceCx'),
+      faceCy: med('faceCy'),
+      blinkRestL: clamp(med('blinkRestL'), 0, 0.45),
+      blinkRestR: clamp(med('blinkRestR'), 0, 0.45),
+    };
+    this.autoCalibrated = true;
+    this.autoCalibFrames = 999;
+    this.saveCalibration();
+  }
+
+  private checkCameraLight(): void {
+    if (!this.video || this.video.readyState < 2) return;
+    if (this.lightCtx === undefined) {
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 24;
+      this.lightCtx = c.getContext('2d', { willReadFrequently: true });
+    }
+    if (!this.lightCtx) return;
+    this.lightCtx.drawImage(this.video, 0, 0, 32, 24);
+    const d = this.lightCtx.getImageData(0, 0, 32, 24).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+    const luma = sum / (d.length / 4);
+    this.isDark = this.isDark ? luma < 55 : luma < 40;
+  }
 
   public async start(videoEl: HTMLVideoElement): Promise<void> {
     this.stop();
@@ -216,22 +324,32 @@ export class WebcamFaceTracker {
     this.fpsTimestamp = performance.now();
     this.frameCounter = 0;
     this.filters.clear();
+    this.trackingFilter.reset();
     this.leanZFilter.reset();
     this.posXFilter.reset();
     this.posYFilter.reset();
     this.smoothedLeanZ = 0;
     this.smoothedPosX = 0;
     this.smoothedPosY = 0;
+    this.recentPoses = [];
+    this.autoCalibrated = false;
     this.autoCalibFrames = 0;
+    this.detectMs = 0;
+    this.detectAt = 0;
+    this.isDark = false;
+    this.restoreCalibration();
   }
 
   public stop(): void {
     this.running = false;
     this.latestLandmarks = [];
     this.filters.clear();
+    this.trackingFilter.reset();
     this.leanZFilter.reset();
     this.smoothedLeanZ = 0;
+    this.recentPoses = [];
     this.autoCalibFrames = 0;
+    this.isDark = false;
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
@@ -243,8 +361,15 @@ export class WebcamFaceTracker {
   }
 
   public calibrateNeutral(): void {
-    this.calibration = { ...this.lastRawPose };
-    this.autoCalibFrames = 999;
+    const sample = this.recentPoses.slice(-10);
+    if (sample.length >= 3) {
+      this.applyMedianCalibration(sample);
+    } else {
+      this.calibration = { ...this.lastRawPose };
+      this.autoCalibrated = true;
+      this.autoCalibFrames = 999;
+      this.saveCalibration();
+    }
   }
 
   public getLandmarks(): Array<{ x: number; y: number; z: number }> {
@@ -278,7 +403,8 @@ export class WebcamFaceTracker {
     }
 
     const now = performance.now();
-    if (this.video.currentTime === this.lastVideoTime) {
+    const adaptiveThrottle = config.adaptiveFps !== false && now < this.detectAt;
+    if (this.video.currentTime === this.lastVideoTime || adaptiveThrottle) {
       return {
         params: Object.keys(this.smoothed).length ? this.smoothed : null,
         telemetry: {
@@ -293,6 +419,10 @@ export class WebcamFaceTracker {
           eyeBlinkL: 1 - (this.smoothed.ParamEyeLOpen ?? 1),
           eyeBlinkR: 1 - (this.smoothed.ParamEyeROpen ?? 1),
           leanZ: this.smoothedLeanZ,
+          posX: this.smoothedPosX,
+          posY: this.smoothedPosY,
+          isDark: this.isDark,
+          activeSource: 'webcam',
         },
       };
     }
@@ -305,9 +435,16 @@ export class WebcamFaceTracker {
       this.currentFps = Math.round((this.frameCounter * 1000) / (now - this.fpsTimestamp));
       this.frameCounter = 0;
       this.fpsTimestamp = now;
+      this.checkCameraLight();
     }
 
+    const detectStart = performance.now();
     const result = this.landmarker.detectForVideo(this.video, now);
+    if (config.adaptiveFps !== false) {
+      const took = Math.min(200, performance.now() - detectStart);
+      this.detectMs = this.detectMs ? this.detectMs + (took - this.detectMs) * 0.15 : took / 8;
+      this.detectAt = detectStart + Math.min(200, 2 * this.detectMs);
+    }
     const hasFace = result.faceLandmarks && result.faceLandmarks.length > 0;
 
     if (!hasFace) {
@@ -425,6 +562,8 @@ export class WebcamFaceTracker {
     const lowerDownAvg = (lowerDownL + lowerDownR) * 0.5;
 
     const rawFormUnbiased = smileAvg * 1.45 + stretchAvg * 0.85 + dimpleAvg * 0.5 - frownAvg * 1.45;
+    const rawBlinkL = bs.eyeBlinkLeft ?? 0;
+    const rawBlinkR = bs.eyeBlinkRight ?? 0;
     this.lastRawPose = {
       yaw: rawYaw,
       pitch: rawPitch,
@@ -437,22 +576,33 @@ export class WebcamFaceTracker {
       eyeSpan,
       faceCx,
       faceCy,
+      blinkRestL: rawBlinkL,
+      blinkRestR: rawBlinkR,
     };
+    this.recentPoses.push({ ...this.lastRawPose });
+    if (this.recentPoses.length > 30) this.recentPoses.shift();
 
-    // Auto-calibrate resting neutral face & mouth geometry cleanly across first 10 frames!
-    if (this.autoCalibFrames < 10) {
-      const blend = this.autoCalibFrames === 0 ? 1.0 : 0.25;
-      this.calibration.eyeSpan += (eyeSpan - this.calibration.eyeSpan) * blend;
-      this.calibration.faceCx += (faceCx - this.calibration.faceCx) * blend;
-      this.calibration.faceCy += (faceCy - this.calibration.faceCy) * blend;
-      // Only settle resting lip baseline when jaw isn't wide open
-      if (rawJaw < 0.14) {
-        this.calibration.lipGap += (Math.min(0.05, lipGapNorm) - this.calibration.lipGap) * blend;
-        this.calibration.lipWidth += (lipWidthNorm - this.calibration.lipWidth) * blend;
-        this.calibration.lipCornerLift += (lipCornerLiftAvg - this.calibration.lipCornerLift) * blend;
-        this.calibration.mouthForm += (rawFormUnbiased - this.calibration.mouthForm) * blend;
+    // LivLiv-style still-second median auto-calibration (sd < 1.5° over 20 frames) + fast initial anchor
+    if (!this.autoCalibrated) {
+      if (this.autoCalibFrames < 10) {
+        const blend = this.autoCalibFrames === 0 ? 1.0 : 0.25;
+        this.calibration.eyeSpan += (eyeSpan - this.calibration.eyeSpan) * blend;
+        this.calibration.faceCx += (faceCx - this.calibration.faceCx) * blend;
+        this.calibration.faceCy += (faceCy - this.calibration.faceCy) * blend;
+        if (rawJaw < 0.14) {
+          this.calibration.lipGap += (Math.min(0.05, lipGapNorm) - this.calibration.lipGap) * blend;
+          this.calibration.lipWidth += (lipWidthNorm - this.calibration.lipWidth) * blend;
+          this.calibration.lipCornerLift += (lipCornerLiftAvg - this.calibration.lipCornerLift) * blend;
+          this.calibration.mouthForm += (rawFormUnbiased - this.calibration.mouthForm) * blend;
+        }
+        this.autoCalibFrames++;
       }
-      this.autoCalibFrames++;
+      if (this.recentPoses.length >= 20) {
+        const win = this.recentPoses.slice(-20);
+        if (calcStdDev(win.map((p) => p.yaw)) < 1.5 && calcStdDev(win.map((p) => p.pitch)) < 1.5) {
+          this.applyMedianCalibration(win);
+        }
+      }
     }
 
     const mirrorSign = config.mirror ? -1 : 1;
@@ -490,18 +640,36 @@ export class WebcamFaceTracker {
     );
     const bodyZ = clamp(rollDeg * 0.46 + (use6DofBody ? this.smoothedPosX * 10.5 : 0), -24, 24);
 
-    // Eyes
-    const blinkL = bs.eyeBlinkLeft ?? 0;
-    const blinkR = bs.eyeBlinkRight ?? 0;
+    // Eyes — LivLiv per-user resting blink calibration + turn-away anti-fake-wink (blinkSync)
+    const blinkL = rawBlinkL;
+    const blinkR = rawBlinkR;
     const wideL = bs.eyeWideLeft ?? 0;
     const wideR = bs.eyeWideRight ?? 0;
     const squintL = bs.eyeSquintLeft ?? 0;
     const squintR = bs.eyeSquintRight ?? 0;
 
-    const rawEyeOpenL = clamp(1 - blinkL * 1.38 * eyeSens + wideL * 0.42, 0, 1.25);
-    const rawEyeOpenR = clamp(1 - blinkR * 1.38 * eyeSens + wideR * 0.42, 0, 1.25);
-    const mappedEyeLOpen = config.mirror ? rawEyeOpenR : rawEyeOpenL;
-    const mappedEyeROpen = config.mirror ? rawEyeOpenL : rawEyeOpenR;
+    const mapCalibratedEye = (blink: number, rest: number, wide: number): number => {
+      const openThresh = clamp(rest + 0.06, 0.14, 0.48);
+      const shutThresh = Math.min(0.94, Math.max(0.64, openThresh + 0.38 / Math.max(0.65, eyeSens)));
+      const baseOpen = clamp(1 - (blink - openThresh) / Math.max(0.15, shutThresh - openThresh), 0, 1);
+      return clamp(baseOpen + wide * 0.35 * baseOpen, 0, 1.25);
+    };
+
+    const rawEyeOpenL = mapCalibratedEye(blinkL, this.calibration.blinkRestL, wideL);
+    const rawEyeOpenR = mapCalibratedEye(blinkR, this.calibration.blinkRestR, wideR);
+    let mappedEyeLOpen = config.mirror ? rawEyeOpenR : rawEyeOpenL;
+    let mappedEyeROpen = config.mirror ? rawEyeOpenL : rawEyeOpenR;
+
+    const blinkSync = config.blinkSync ?? 'turn';
+    const turnBlend = smoothstep(9, 15, Math.abs(yawDeg));
+    const syncK = blinkSync === 'always' ? 1 : blinkSync === 'turn' ? turnBlend : 0;
+    if (syncK > 0) {
+      const avg = (mappedEyeLOpen + mappedEyeROpen) * 0.5;
+      const openDominant = Math.max(mappedEyeLOpen, mappedEyeROpen);
+      const linked = avg + (openDominant - avg) * (blinkSync === 'always' ? turnBlend : 1);
+      mappedEyeLOpen += (linked - mappedEyeLOpen) * syncK;
+      mappedEyeROpen += (linked - mappedEyeROpen) * syncK;
+    }
 
     const smileScoreL = clamp(smileL * 0.72 + squintL * 0.65, 0, 1);
     const smileScoreR = clamp(smileR * 0.72 + squintR * 0.65, 0, 1);
@@ -661,10 +829,15 @@ export class WebcamFaceTracker {
       ParamCheek: cheek,
     };
 
-    // Per-channel One-Euro Adaptive Low-Pass Filtering
-    // Speech syllables move at 5-8 Hz, so Mouth channels get ultra-snappy velocity-adaptive filtering!
+    // Per-channel One-Euro Adaptive Low-Pass Filtering + LivLiv Instantaneous Blink Close
     for (const key of Object.keys(target) as ParamId[]) {
       const val = target[key]!;
+      if ((key === 'ParamEyeLOpen' || key === 'ParamEyeROpen') && this.smoothed[key] !== undefined && val < this.smoothed[key]!) {
+        const fEye = this.filters.get(key);
+        fEye?.reset();
+        this.smoothed[key] = val;
+        continue;
+      }
       let f = this.filters.get(key);
       const isMouth = key.includes('Mouth');
       const isEye = key.includes('Eye');
@@ -679,22 +852,31 @@ export class WebcamFaceTracker {
       this.smoothed[key] = f.filter(val, dt);
     }
 
+    const desiredPreset = config.trackingPreset ?? 'balanced';
+    if (desiredPreset !== this.activePreset) {
+      this.activePreset = desiredPreset;
+      this.trackingFilter.setPreset(desiredPreset);
+    }
+    const profiled = this.trackingFilter.apply(this.smoothed, dt);
+
     return {
-      params: this.smoothed,
+      params: profiled,
       telemetry: {
         active: true,
         fps: this.currentFps,
         faceDetected: true,
         confidence: 0.97,
-        headYaw: yawDeg,
-        headPitch: pitchDeg,
-        headRoll: rollDeg,
-        jawOpen: mouthOpenY,
+        headYaw: profiled.ParamAngleX ?? yawDeg,
+        headPitch: profiled.ParamAngleY ?? pitchDeg,
+        headRoll: profiled.ParamAngleZ ?? rollDeg,
+        jawOpen: profiled.ParamMouthOpenY ?? mouthOpenY,
         eyeBlinkL: blinkL,
         eyeBlinkR: blinkR,
         leanZ: this.smoothedLeanZ,
         posX: this.smoothedPosX,
         posY: this.smoothedPosY,
+        isDark: this.isDark,
+        activeSource: 'webcam',
       },
     };
   }
@@ -719,10 +901,22 @@ const DEMO_ARP_HZ = [
 export class AudioLipSyncAnalyzer {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private speechAnalyser: AnalyserNode | null = null;
   private stream: MediaStream | null = null;
   private timeData: Uint8Array<ArrayBuffer> | null = null;
   private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private speechFloatTime: Float32Array<ArrayBuffer> | null = null;
+  private specFloatDb: Float32Array<ArrayBuffer> | null = null;
+  private specPower: Float32Array<ArrayBuffer> | null = null;
   private micActive = false;
+
+  // LivLiv Speech-Band AGC + Self-Calibrating VowelCue + 55ms Mouth Hysteresis
+  private vowelCue = new VowelCue();
+  private mouthHyst = new MouthHysteresis();
+  private agcFloor = 0.004;
+  private agcPeak = 0.05;
+  private agcLevel = 0;
+  private lastLipMs = performance.now();
 
   // Lip-sync formant smoothers
   private smoothOpen = 0;
@@ -731,6 +925,7 @@ export class AudioLipSyncAnalyzer {
   private smoothPucker = 0;
   private smoothShrug = 0;
   private smoothPress = 0;
+  private lastVowelCue = 0;
 
   // 32-band spectrum & spectral-flux bass beat detector
   private reactiveBands = new Float32Array(32);
@@ -751,17 +946,40 @@ export class AudioLipSyncAnalyzer {
 
   public async start(): Promise<void> {
     this.stop();
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
     this.ctx = new AudioContext();
     const src = this.ctx.createMediaStreamSource(this.stream);
+
     this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 512;
-    this.analyser.smoothingTimeConstant = 0.45;
+    this.analyser.fftSize = 1024;
+    this.analyser.smoothingTimeConstant = 0.25;
     src.connect(this.analyser);
+
+    const speechBand = this.ctx.createBiquadFilter();
+    speechBand.type = 'bandpass';
+    speechBand.frequency.value = 650;
+    speechBand.Q.value = 0.55;
+    this.speechAnalyser = this.ctx.createAnalyser();
+    this.speechAnalyser.fftSize = 1024;
+    src.connect(speechBand);
+    speechBand.connect(this.speechAnalyser);
+
     this.timeData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
     this.freqData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+    this.speechFloatTime = new Float32Array(new ArrayBuffer(this.speechAnalyser.fftSize * 4));
+    this.specFloatDb = new Float32Array(new ArrayBuffer(this.analyser.frequencyBinCount * 4));
+    this.specPower = new Float32Array(new ArrayBuffer(this.analyser.frequencyBinCount * 4));
+    this.vowelCue.reset(false);
+    this.mouthHyst.reset();
+    this.agcFloor = 0.004;
+    this.agcPeak = 0.05;
+    this.agcLevel = 0;
     this.micActive = true;
     this.lastReactiveMs = performance.now();
+    this.lastLipMs = performance.now();
   }
 
   public startDemoBeat(): void {
@@ -1034,14 +1252,21 @@ export class AudioLipSyncAnalyzer {
       this.ctx = null;
     }
     this.analyser = null;
+    this.speechAnalyser = null;
     this.timeData = null;
     this.freqData = null;
+    this.speechFloatTime = null;
+    this.specFloatDb = null;
+    this.specPower = null;
     this.smoothOpen = 0;
     this.smoothForm = 0.18;
     this.smoothFunnel = 0;
     this.smoothPucker = 0;
     this.smoothShrug = 0;
     this.smoothPress = 0;
+    this.lastVowelCue = 0;
+    this.agcLevel = 0;
+    this.mouthHyst.reset();
     this.reactiveBands.fill(0);
     this.prevBass = 0;
     this.bassAvg = 0.08;
@@ -1049,64 +1274,73 @@ export class AudioLipSyncAnalyzer {
   }
 
   /**
-   * Real-time spectral formant viseme estimator: separates O/U (low F1), A/E (mid F1/F2),
-   * I/E (high-mid F2), and S/SH/F sibilants so microphone speech produces natural multi-shape talking!
+   * LivLiv-upgraded Speech-Band AGC + Self-Calibrating VowelCue + 55ms Hysteresis:
+   * - Band-pass (650 Hz, Q 0.55) RMS with adaptive noise floor & decaying speaking peak
+   * - Speaker-adaptive two-band dB VowelCue (-1 round O/U .. 0 open A .. +1 wide I/E)
+   * - Sibilant teeth-flash detection & 55 ms anti-flicker hold feeding continuous 4x4 Bezier mouth!
    */
   public getLipSyncFrame(): AudioLipSyncFrame {
-    if (!this.micActive || !this.analyser || !this.timeData || !this.freqData || !this.ctx) {
-      return { active: false, open: 0, form: 0.18, funnel: 0, pucker: 0, shrug: 0, press: 0 };
+    if (!this.micActive || !this.analyser || !this.speechAnalyser || !this.speechFloatTime || !this.specFloatDb || !this.specPower || !this.freqData || !this.ctx) {
+      return { active: false, open: 0, form: 0.18, funnel: 0, pucker: 0, shrug: 0, press: 0, vowelCue: 0 };
     }
-    this.analyser.getByteTimeDomainData(this.timeData);
-    this.analyser.getByteFrequencyData(this.freqData);
+    const now = performance.now();
+    const dt = clamp((now - this.lastLipMs) / 1000, 0.004, 0.1);
+    this.lastLipMs = now;
 
-    let sum = 0;
-    for (let i = 0; i < this.timeData.length; i++) {
-      const n = (this.timeData[i] - 128) / 128;
-      sum += n * n;
+    this.speechAnalyser.getFloatTimeDomainData(this.speechFloatTime);
+    let sq = 0;
+    for (let i = 0; i < this.speechFloatTime.length; i++) {
+      sq += this.speechFloatTime[i] * this.speechFloatTime[i];
     }
-    const rms = Math.sqrt(sum / this.timeData.length);
-    const rawVol = clamp((rms - 0.014) * 7.8, 0, 1);
-    const targetOpen = rawVol > 0.02 ? Math.pow(rawVol, 0.72) : 0;
+    const rms = Math.sqrt(sq / this.speechFloatTime.length);
+    this.agcFloor =
+      rms < this.agcFloor
+        ? this.agcFloor + (rms - this.agcFloor) * Math.min(1, dt * 4)
+        : this.agcFloor + (rms - this.agcFloor) * dt * 0.05;
+    this.agcFloor = Math.max(0.0005, this.agcFloor);
+    const gate = this.agcFloor * 2.2;
+    this.agcPeak = Math.max(rms, gate * 3, 0.012, this.agcPeak * Math.exp(-dt / 3));
+    const normVol = clamp((rms - gate) / Math.max(1e-5, this.agcPeak - gate), 0, 1);
+    const targetLevel = clamp(Math.pow(normVol, 0.78) * 1.12, 0, 1);
+    this.agcLevel += (targetLevel - this.agcLevel) * Math.min(1, dt * (targetLevel > this.agcLevel ? 30 : 14));
 
+    this.analyser.getFloatFrequencyData(this.specFloatDb);
+    for (let k = 0; k < this.specFloatDb.length; k++) {
+      this.specPower[k] = Math.pow(10, Math.max(-120, this.specFloatDb[k]) / 10);
+    }
     const binHz = this.ctx.sampleRate / this.analyser.fftSize;
-    const bandAvg = (loHz: number, hiHz: number): number => {
-      const i0 = Math.max(1, Math.floor(loHz / binHz));
-      const i1 = Math.min(this.freqData!.length - 1, Math.ceil(hiHz / binHz));
-      if (i1 < i0) return 0;
-      let acc = 0;
-      for (let i = i0; i <= i1; i++) acc += this.freqData![i];
-      return acc / ((i1 - i0 + 1) * 255);
-    };
+    const rawVowel = this.vowelCue.push(this.specPower, binHz, this.agcLevel, dt);
+    const stabilized = this.mouthHyst.update(this.agcLevel, rawVowel, dt);
+    this.lastVowelCue = stabilized.smoothVowel;
 
-    const eLow = bandAvg(160, 620); // O / U fundamental + low F1
-    const eMid = bandAvg(620, 1800); // A / E open vowel resonance
-    const eHiMid = bandAvg(1800, 3800); // I / E front vowel F2
-    const eSib = bandAvg(3800, 8200); // S / SH / F / CH fricatives
-    const total = Math.max(0.001, eLow + eMid + eHiMid + eSib);
+    this.analyser.getByteFrequencyData(this.freqData);
+    const iSib0 = Math.max(1, Math.floor(3800 / binHz));
+    const iSib1 = Math.min(this.freqData.length - 1, Math.ceil(8200 / binHz));
+    let sibAcc = 0;
+    for (let i = iSib0; i <= iSib1; i++) sibAcc += this.freqData[i];
+    const rSib = iSib1 >= iSib0 ? sibAcc / ((iSib1 - iSib0 + 1) * 255) : 0;
 
-    const rLow = eLow / total;
-    const rMid = eMid / total;
-    const rHi = eHiMid / total;
-    const rSib = eSib / total;
+    const open = stabilized.smoothOpen;
+    const vc = stabilized.smoothVowel;
+    const speaking = open > 0.04;
+    const roundness = Math.max(0, -vc);
+    const wideness = Math.max(0, vc);
 
-    const speaking = targetOpen > 0.04;
-    // Target viseme shape ratios
-    const tFunnel = speaking ? clamp((rLow - 0.34) * 3.1 * targetOpen, 0, 0.92) : 0;
-    const tPucker = speaking ? clamp((rLow - 0.44) * 3.4 * (1 - rMid * 0.8), 0, 0.88) : 0;
+    const tFunnel = speaking ? clamp(roundness * (0.45 + open * 0.65), 0, 0.94) : 0;
+    const tPucker = speaking ? clamp(roundness * (0.85 - open * 0.35), 0, 0.9) : 0;
     const tForm = speaking
-      ? clamp(0.12 + (rHi - rLow) * 1.9 + rMid * 0.35 - tPucker * 0.55, -0.55, 0.92)
+      ? clamp(0.16 + wideness * 0.82 - roundness * 0.65 + (1 - Math.abs(vc)) * 0.14 * open, -0.62, 0.96)
       : 0.18;
-    const tShrug = speaking ? clamp((rSib * 2.4 + rHi * 0.75) * Math.min(1, targetOpen * 1.4), 0, 0.75) : 0;
-    const tPress = !speaking && rms > 0.006 ? clamp((0.02 - rms) * 25, 0, 0.25) : 0;
+    const tShrug = speaking ? clamp((wideness * 0.58 + rSib * 1.4) * Math.min(1, open * 1.5), 0, 0.82) : 0;
+    const tPress = !speaking && rms > this.agcFloor * 1.2 ? clamp(((gate - rms) / Math.max(1e-4, gate)) * 0.28, 0, 0.28) : 0;
 
-    // Fast attack, slightly smoother release for crisp syllable articulation
-    const openRate = targetOpen > this.smoothOpen ? 0.58 : 0.34;
-    this.smoothOpen += (targetOpen - this.smoothOpen) * openRate;
-    this.smoothForm += (tForm - this.smoothForm) * 0.36;
-    this.smoothFunnel += (tFunnel - this.smoothFunnel) * 0.38;
-    this.smoothPucker += (tPucker - this.smoothPucker) * 0.38;
-    this.smoothShrug += (tShrug - this.smoothShrug) * 0.42;
-    this.smoothPress += (tPress - this.smoothPress) * 0.32;
+    const openRate = open > this.smoothOpen ? 0.62 : 0.38;
+    this.smoothOpen += (open - this.smoothOpen) * openRate;
+    this.smoothForm += (tForm - this.smoothForm) * 0.4;
+    this.smoothFunnel += (tFunnel - this.smoothFunnel) * 0.42;
+    this.smoothPucker += (tPucker - this.smoothPucker) * 0.42;
+    this.smoothShrug += (tShrug - this.smoothShrug) * 0.44;
+    this.smoothPress += (tPress - this.smoothPress) * 0.34;
 
     return {
       active: this.smoothOpen > 0.03,
@@ -1116,6 +1350,7 @@ export class AudioLipSyncAnalyzer {
       pucker: this.smoothPucker,
       shrug: this.smoothShrug,
       press: this.smoothPress,
+      vowelCue: this.lastVowelCue,
     };
   }
 

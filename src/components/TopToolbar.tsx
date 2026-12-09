@@ -1,11 +1,13 @@
 import React from 'react';
 import {
   Camera,
+  Gamepad2,
   Grid3X3,
   Lightbulb,
   MousePointer2,
   Moon,
   Music,
+  Radio,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -35,12 +37,16 @@ export interface TopToolbarProps {
   onToggleDemoBeat?: () => void;
   onToggleLightOrb?: () => void;
   onCycleFxQuality?: () => void;
+  bridgeConnected?: boolean;
+  gamepadConnected?: boolean;
 }
 
 const MODE_ITEMS: Array<{ id: TrackingMode; label: string; icon: React.ReactNode }> = [
   { id: 'cursor', label: '光标跟随', icon: <MousePointer2 className="w-3.5 h-3.5" /> },
   { id: 'demo', label: '演示', icon: <Sparkles className="w-3.5 h-3.5" /> },
   { id: 'webcam', label: '面捕', icon: <Video className="w-3.5 h-3.5" /> },
+  { id: 'gamepad', label: '手柄', icon: <Gamepad2 className="w-3.5 h-3.5" /> },
+  { id: 'bridge', label: 'VMC', icon: <Radio className="w-3.5 h-3.5" /> },
   { id: 'manual', label: '手动', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
 ];
 
@@ -109,6 +115,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onToggleDemoBeat,
   onToggleLightOrb,
   onCycleFxQuality,
+  bridgeConnected = false,
+  gamepadConnected = false,
 }) => {
   const { t, getBgLabel, getModeLabel } = useI18n();
   const currentBgIdx = BG_CYCLE.findIndex((b) => b.id === renderOptions.backgroundStyle);
@@ -139,9 +147,25 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
   return (
     <header className="fixed top-3 left-3 right-3 z-30 h-13 px-2.5 rounded-[18px] hig-material flex items-center justify-between gap-2">
-      {/* Left: Minimal Studio Title + Avatar Switcher Pill */}
-      <div className="flex items-center gap-2 min-w-0 pl-1">
+      {/* Left: Minimal Studio Title + LivLiv Lab Badge + Avatar Switcher Pill */}
+      <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 pl-1">
         <BrandLinkWithGuide suffix={activeCharMeta.studioTitle.replace(/^LangCore\s*/i, '')} />
+        <a
+          href="../"
+          title="Back to Main Studio"
+          className="md3-interactive inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tracking-tight shrink-0 whitespace-nowrap"
+          style={{
+            background: 'var(--md-sys-color-primary-container)',
+            color: 'var(--md-sys-color-on-primary-container)',
+            border: '1px solid var(--md-sys-color-outline-variant)',
+          }}
+        >
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ background: 'var(--md-sys-color-primary)' }}
+          />
+          <span>LivLiv Lab</span>
+        </a>
         <div
           role="tablist"
           aria-label="Avatar"
@@ -186,12 +210,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       >
         {MODE_ITEMS.map((item) => {
           const active = trackingMode === item.id;
+          const showLiveDot =
+            (item.id === 'webcam' && faceDetected) ||
+            (item.id === 'gamepad' && gamepadConnected) ||
+            (item.id === 'bridge' && bridgeConnected);
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onChangeMode(item.id)}
-              className="md3-interactive relative flex items-center gap-1.5 px-2.5 2xl:px-3.5 py-1.5 rounded-full text-[11.5px] 2xl:text-[12px] font-medium cursor-pointer whitespace-nowrap"
+              className="md3-interactive relative flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-full text-[11px] xl:text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
               style={{
                 background: active ? 'var(--md-sys-color-primary)' : 'transparent',
                 color: active
@@ -201,10 +229,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               }}
             >
               {item.icon}
-              <span>{getModeLabel(item.id)}</span>
-              {item.id === 'webcam' && faceDetected && (
+              <span>{getModeLabel(item.id, true)}</span>
+              {showLiveDot && (
                 <span
-                  className="w-1.5 h-1.5 rounded-full"
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{ background: active ? '#6EF24C' : '#238626' }}
                 />
               )}
