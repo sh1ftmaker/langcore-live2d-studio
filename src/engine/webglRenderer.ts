@@ -152,12 +152,12 @@ void main() {
     emissive += (cyanAdd * 1.45 + limeAdd * 1.45);
   }
 
-  // 2. Glossy Eye Jelly & Starry specular boost + selective bloom
+  // 2. Glossy Eye Jelly & Starry specular boost + selective bloom (keeps eyes crisp, never washed out!)
   if (u_sparkleBoost > 0.001) {
-    float boost = u_sparkleBoost + u_ultimate * 0.65;
-    c.rgb = min(vec3(1.0), c.rgb * (1.0 + boost * 0.32));
+    float boost = u_sparkleBoost + u_ultimate * 0.30;
+    c.rgb = min(vec3(1.0), c.rgb * (1.0 + boost * 0.22));
     if (u_partRole == 5) {
-      emissive += c.rgb * (0.55 + u_ultimate * 0.95);
+      emissive += c.rgb * (0.28 + u_ultimate * 0.34);
     }
   }
 
@@ -213,14 +213,18 @@ void main() {
 
     // Crisp backlit Fresnel rim light along part silhouette facing the key/rim light
     float rimFacing = smoothstep(-0.15, 0.85, dot(normalize(vec3(edgeGrad.x, -edgeGrad.y, 0.25)), lightDir));
-    float rimMask = edgeMag * (0.35 + 0.65 * rimFacing) * u_rimIntensity * (1.0 + u_audioBeat * 0.45 + u_ultimate * 0.85);
+    float rimMask = edgeMag * (0.35 + 0.65 * rimFacing) * u_rimIntensity * (1.0 + u_audioBeat * 0.35 + u_ultimate * 0.45);
     vec3 rimCol = u_rimColor;
     if (u_charId == 1) {
       // Goth dual-tone: cool lunar silver on top, blood-crimson underlight from below!
       rimCol = mix(vec3(0.95, 0.12, 0.30), vec3(0.78, 0.88, 1.0), smoothstep(0.15, 0.78, v_screenUv.y));
     }
-    c.rgb = min(vec3(1.0), c.rgb + rimCol * rimMask * (u_partRole == 1 ? 0.22 : 0.42));
-    emissive += rimCol * rimMask * (0.12 + u_ultimate * 0.45);
+    float rimApply = (u_partRole == 1 || u_partRole == 0 || u_partRole == 4) ? 0.08 : 0.34;
+    c.rgb = min(vec3(1.0), c.rgb + rimCol * rimMask * rimApply);
+    // Only outer silhouette / hair / armor / cloth emits rim bloom — never muddies facial features!
+    if (u_partRole == 2 || u_partRole == 3 || u_partRole == 7) {
+      emissive += rimCol * rimMask * (0.08 + u_ultimate * 0.20);
+    }
 
     // --- PER-CHARACTER SIGNATURE MATERIAL SHADERS ---
 
@@ -243,9 +247,9 @@ void main() {
           float ringY = 0.26 + sin(v_uv.x * 9.5 + u_headAngle.x * 2.4) * 0.035 - u_lightPos.y * 0.06;
           float ring = exp(-pow((v_uv.y - ringY) * 14.0, 2.0)) * smoothstep(0.08, 0.32, v_uv.x) * smoothstep(0.92, 0.68, v_uv.x);
           float blondeMask = smoothstep(0.45, 0.82, c.r) * smoothstep(0.35, 0.72, c.g);
-          vec3 haloCol = vec3(1.0, 0.94, 0.68) * ring * blondeMask * (0.34 + u_ultimate * 0.42);
+          vec3 haloCol = vec3(1.0, 0.94, 0.68) * ring * blondeMask * (0.28 + u_ultimate * 0.22);
           c.rgb = min(vec3(1.0), c.rgb + haloCol);
-          emissive += haloCol * (0.28 + u_ultimate * 0.65);
+          emissive += haloCol * (0.16 + u_ultimate * 0.24);
         }
       }
     }
@@ -366,32 +370,32 @@ void main() {
   vec3 col = vec3(0.06, 0.08, 0.14);
 
   if (u_charId == 0) {
-    // KNIGHT: Sunlit Royal Cathedral Sanctum + Diagonal Golden Volumetric God-Rays!
-    vec3 skyTop = vec3(0.95, 0.87, 0.72);
-    vec3 skyMid = vec3(0.99, 0.94, 0.84);
-    vec3 floorCol = vec3(0.42, 0.31, 0.28);
-    col = mix(floorCol, skyMid, smoothstep(0.02, 0.42, uv.y));
-    col = mix(col, skyTop, smoothstep(0.42, 1.0, uv.y));
+    // KNIGHT: Grand Royal Stained-Glass Cathedral Sanctum (rich twilight-royal blue & warm amber gold so blonde/white armor POPS!)
+    vec3 skyTop = vec3(0.14, 0.19, 0.34);
+    vec3 skyMid = vec3(0.32, 0.24, 0.28);
+    vec3 floorCol = vec3(0.16, 0.11, 0.14);
+    col = mix(floorCol, skyMid, smoothstep(0.02, 0.46, uv.y));
+    col = mix(col, skyTop, smoothstep(0.46, 1.0, uv.y));
 
-    // Distant softly-blurred gothic stained-glass arches along outer flanks (keep center clean for avatar!)
+    // Towering vaulted gothic stained-glass arches along outer flanks
     float archRep = abs(fract((pp.x + 0.5) * 2.2) - 0.5) * 2.0;
-    float pillar = smoothstep(0.68, 0.88, archRep) * smoothstep(0.22, 0.58, abs(pp.x));
+    float pillar = smoothstep(0.66, 0.88, archRep) * smoothstep(0.22, 0.58, abs(pp.x));
     float archWindow = smoothstep(0.55, 0.15, length(vec2(archRep * 0.8, (pp.y - 0.18) * 1.1))) * smoothstep(0.20, 0.52, abs(pp.x));
-    col = mix(col, vec3(0.72, 0.62, 0.52), pillar * 0.36);
-    col += vec3(1.0, 0.88, 0.55) * archWindow * 0.22;
+    col = mix(col, vec3(0.09, 0.08, 0.14), pillar * 0.55);
+    col += mix(vec3(0.95, 0.68, 0.26), vec3(0.35, 0.55, 0.95), smoothstep(-0.1, 0.4, pp.y)) * archWindow * 0.48;
 
-    // Volumetric golden god-rays sweeping from upper-left / Light Orb
-    vec2 raySrc = vec2(-0.55 + u_lightPos.x * 0.28, 0.85);
+    // Volumetric golden god-rays streaming diagonally from upper stained-glass clerestory
+    vec2 raySrc = vec2(-0.58 + u_lightPos.x * 0.28, 0.88);
     vec2 toP = pp - raySrc;
     float ang = atan(toP.y, toP.x);
     float ray1 = pow(0.5 + 0.5 * sin(ang * 14.0 + u_time * 0.35), 3.0);
     float ray2 = pow(0.5 + 0.5 * sin(ang * 23.0 - u_time * 0.22), 4.0);
     float rays = (ray1 * 0.65 + ray2 * 0.35) * smoothstep(1.9, 0.1, length(toP)) * smoothstep(0.05, 0.65, uv.y);
-    col += vec3(1.0, 0.90, 0.58) * rays * (0.28 + u_ultimate * 0.42 + u_audioBass * 0.15);
+    col += vec3(1.0, 0.82, 0.42) * rays * (0.32 + u_ultimate * 0.38 + u_audioBass * 0.15);
 
-    // Subtle crimson royal floor reflection & warm cathedral bokeh
-    float centerGlow = exp(-dot(pp * vec2(0.85, 1.15), pp * vec2(0.85, 1.15)) * 2.2);
-    col += vec3(1.0, 0.94, 0.78) * centerGlow * (0.16 + u_ultimate * 0.25);
+    // Warm golden sanctuary halo behind her shoulders (rich contrast, zero whiteout!)
+    float centerGlow = exp(-dot(pp * vec2(0.9, 1.15), pp * vec2(0.9, 1.15)) * 2.6);
+    col += vec3(0.85, 0.62, 0.26) * centerGlow * (0.28 + u_ultimate * 0.28);
   } else if (u_charId == 1) {
     // GOTH: Nocturnal Crimson Blood-Moon Cathedral Balcony + Drifting Twilight Mist!
     vec3 nightTop = vec3(0.05, 0.03, 0.11);
@@ -2343,7 +2347,7 @@ export class Live2DWebGLRenderer {
       gl.uniform1f(gl.getUniformLocation(this.compositeProgram, 'u_fxLevel'), fxLevel);
       gl.uniform1f(
         gl.getUniformLocation(this.compositeProgram, 'u_bloomStrength'),
-        (0.75 + fx.bloomBoost * 0.75 + fx.ultimateIntensity * 0.65) * fxLevel
+        (0.46 + fx.bloomBoost * 0.26 + fx.ultimateIntensity * 0.24) * fxLevel
       );
       gl.uniform1f(
         gl.getUniformLocation(this.compositeProgram, 'u_glitchAmt'),
