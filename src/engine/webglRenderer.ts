@@ -1676,7 +1676,8 @@ export class Live2DWebGLRenderer {
         const shoulderY = part.meta.pivot[1] * H;
         const armParam = isLeft ? p.ParamArmL : p.ParamArmR;
         const breathSwing = (breath - 0.5) * 0.032 * (isLeft ? -1 : 1);
-        const physicsSwing = -p.ParamSkirtSway * 0.03 + bzRad * 0.14;
+        // Counter-rotate (-bzRad) under gravity so shoulders/arms settle vertically instead of lifting uphill!
+        const physicsSwing = -p.ParamSkirtSway * 0.03 - bzRad * 0.16;
         const manualSwing = armParam * 0.12 * (isLeft ? -1 : 1);
 
         y -= shoulderLift * 6.5;
@@ -1693,7 +1694,7 @@ export class Live2DWebGLRenderer {
         const armParam = isLeft ? p.ParamArmL : p.ParamArmR;
 
         const breathSwing = (breath - 0.5) * 0.048 * (isLeft ? -1 : 1);
-        const physicsSwing = -p.ParamSkirtSway * 0.058 + bzRad * 0.25;
+        const physicsSwing = -p.ParamSkirtSway * 0.058 - bzRad * 0.26;
         const manualSwing = armParam * 0.25 * (isLeft ? -1 : 1);
 
         const cuffWeight = Math.pow(v, 1.65);
@@ -1744,8 +1745,8 @@ export class Live2DWebGLRenderer {
           b.h,
           p.ParamHairBack1,
           p.ParamHairBack2,
-          0.34,
-          0.26,
+          0.56,
+          0.32,
           1.1,
           0.65
         );
@@ -1758,9 +1759,10 @@ export class Live2DWebGLRenderer {
         const earPivotX = part.meta.pivot[0] * W;
         const earPivotY = part.meta.pivot[1] * H;
         const perk = ((smileL + smileR) * 0.5 * 0.12 + p.ParamCatEarBounce * 0.17) * (isLeft ? 1 : -1);
+        const tiltLagDroop = p.ParamAhoge * 0.16;
         const squash = 1 + p.ParamCatEarBounce * 0.055;
         y = earPivotY + (y - earPivotY) * squash;
-        [x, y] = rotate2D(x, y, earPivotX, earPivotY, perk);
+        [x, y] = rotate2D(x, y, earPivotX, earPivotY, perk + tiltLagDroop);
         const sideFactor = isLeft ? 1 : -1;
         x = earPivotX + (x - earPivotX) * (1 + ax * sideFactor * 0.09);
         [x, y] = applyHeadTransform(x, y, -0.14, 0.1, 0.05);
@@ -1971,7 +1973,7 @@ export class Live2DWebGLRenderer {
         const rootY = part.meta.pivot[1] * H;
         const s1 = isLeft ? (p.ParamHairSideL1 ?? p.ParamHairSide1) : (p.ParamHairSideR1 ?? p.ParamHairSide1);
         const s2 = isLeft ? (p.ParamHairSideL2 ?? p.ParamHairSide2) : (p.ParamHairSideR2 ?? p.ParamHairSide2);
-        [x, y] = evalChainedSpinePoint(x, y, rootX, rootY, b.h, s1, s2, 0.44, 0.34, 1.15, 0.95);
+        [x, y] = evalChainedSpinePoint(x, y, rootX, rootY, b.h, s1, s2, 0.60, 0.34, 1.15, 0.95);
         const sideSign = isLeft ? 1 : -1;
         const parallaxX = 0.76 + ax * sideSign * 0.12;
         [x, y] = applyHeadTransform(x, y, parallaxX, 0.76, 0.05);
@@ -1980,7 +1982,7 @@ export class Live2DWebGLRenderer {
         const rootX = part.meta.pivot[0] * W;
         const rootY = part.meta.pivot[1] * H;
         const tipW = Math.pow(Math.max(0, (v - 0.14) / 0.86), 1.55);
-        const bangRad = -p.ParamHairFront * 0.24 * tipW;
+        const bangRad = -p.ParamHairFront * 0.36 * tipW;
         [x, y] = rotate2D(x, y, rootX, rootY, bangRad);
         y += hairBounceY * 7.5 * tipW - ay * 5.0 * tipW + fx.windY * 6.5 * tipW;
         x += fx.windX * 8.5 * tipW + Math.sin(timeSec * 5.0 + u * 3.5) * windMag * 3.5 * tipW;
@@ -1989,15 +1991,16 @@ export class Live2DWebGLRenderer {
         const cPivotX = part.meta.pivot[0] * W;
         const cPivotY = part.meta.pivot[1] * H;
         y = cPivotY + (y - cPivotY) * (1 + p.ParamCatEarBounce * 0.045);
-        [x, y] = rotate2D(x, y, cPivotX, cPivotY, -p.ParamAhoge * 0.05);
+        [x, y] = rotate2D(x, y, cPivotX, cPivotY, p.ParamAhoge * 0.06);
         [x, y] = applyHeadTransform(x, y, 0.56, 0.86, 0.05);
       } else if (id === 'headgear_roses') {
         const rPivotX = part.meta.pivot[0] * W;
         const rPivotY = part.meta.pivot[1] * H;
         const ribbonTip = Math.pow(v, 1.5);
-        x += p.ParamHairBack1 * 14 * ribbonTip + p.ParamRibbonSway * 12 * ribbonTip + fx.windX * 12 * ribbonTip;
-        y += p.ParamCatEarBounce * 3.5 * (1 - v) + fx.windY * 8 * ribbonTip;
-        [x, y] = rotate2D(x, y, rPivotX, rPivotY, -(p.ParamCatEarBounce * 0.08 + p.ParamHairBack1 * 0.08));
+        // Hanging ribbon rotates cleanly CCW (-ParamHairBack1) under world gravity to hang straight down!
+        [x, y] = rotate2D(x, y, rPivotX, rPivotY, -p.ParamHairBack1 * 0.42);
+        x += (p.ParamHairBack2 - p.ParamHairBack1) * 14 * ribbonTip + fx.windX * 12 * ribbonTip;
+        y += fx.windY * 8 * ribbonTip;
         [x, y] = applyHeadTransform(x, y, -0.18, 0.14, 0.05);
       } else if (id === 'ahoge') {
         const rootX = part.meta.pivot[0] * W;

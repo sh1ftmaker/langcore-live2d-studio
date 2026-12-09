@@ -277,7 +277,7 @@ export class RotationalPendulumChain {
         const gravWeight = cfg.gravityWeight ?? 1.0;
 
         // 1. Nonlinear pendulum gravity torque pulling angle smoothly toward gravityTargetAngleRad
-        const gStrength = 28.0 * gravWeight * safeGrav * invLen;
+        const gStrength = 38.0 * gravWeight * safeGrav * invLen;
         const tauGravity = Math.sin(gravityTargetAngleRad - st.angle) * gStrength;
 
         // 2. Elastic hinge torque toward restAngle (root) or parentAngle (child)
@@ -285,17 +285,18 @@ export class RotationalPendulumChain {
         const kHinge = cfg.stiffness * safeStiff * invLen;
         const tauHinge = (targetHinge - st.angle) * kHinge;
 
-        // 3. Linear head/body inertial lag (accelerating right whips hair left)
+        // 3. Linear head/body inertial lag (accelerating right whips hair/attachment left)
         const linScale = i === 0 ? 1.0 : 0.62;
         const tauLinX = -rootLinAccelX * Math.cos(st.angle) * cfg.reaction * linScale * invLen;
         const tauLinY = -rootLinAccelY * Math.sin(st.angle) * cfg.reaction * 0.5 * linScale * invLen;
 
-        // 4. Angular inertial lag:
-        //    - Root receives CW head angular acceleration (+rootAngAccelZ lags hanging strand to +angle)
-        //    - Child receives TRUE negative inertial lag from parent angular acceleration (-parentAngAccel)
+        // 4. Exact Rigid-Body Angular Inertial Lag:
+        //    - Because head/torso roots sit ABOVE the neck/body rotation pivot, tilting CW (+rootAngAccelZ)
+        //      sweeps the attachment root rightward (+X), causing the attachment to lag LEFT (-angle)!
+        //    - Child segments receive TRUE negative inertial lag from parent angular acceleration (-parentAngAccel).
         const tauAng =
           i === 0
-            ? rootAngAccelZ * cfg.reaction * 0.72 * invLen
+            ? -rootAngAccelZ * cfg.reaction * 0.78 * invLen
             : -parentAngAccel * cfg.reaction * 0.44;
 
         // 5. Aerodynamic wind torque

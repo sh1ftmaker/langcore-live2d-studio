@@ -102,99 +102,99 @@ export class Live2DPhysicsEngine {
   ]);
 
   // Independent 2-stage Viewer-Right Side Hair (hair_side_L):
-  // Freely swings outward +X up to +1.25; softly clamped inward -X against cheek/neck at -0.52.
+  // Freely swings outward +X up to +1.25; softly drapes inward -X against cheek/neck at -0.68.
   private hairSideLChain = new RotationalPendulumChain([
     {
       length: 0.95,
       reaction: 1.05,
-      damping: 4.6,
-      stiffness: 12,
-      gravityWeight: 0.9,
+      damping: 4.4,
+      stiffness: 6.5,
+      gravityWeight: 1.0,
       scale: 1.75,
-      minAngle: -0.31,
-      maxAngle: 0.92,
-      minOutput: -0.52,
+      minAngle: -0.44,
+      maxAngle: 0.98,
+      minOutput: -0.68,
       maxOutput: 1.25,
     },
     {
       length: 1.24,
       reaction: 1.22,
-      damping: 3.8,
-      stiffness: 22,
-      gravityWeight: 0.95,
+      damping: 3.6,
+      stiffness: 18,
+      gravityWeight: 1.05,
       scale: 2.05,
-      minAngle: -0.27,
-      maxAngle: 0.98,
-      minOutput: -0.52,
+      minAngle: -0.40,
+      maxAngle: 1.05,
+      minOutput: -0.68,
       maxOutput: 1.25,
     },
   ]);
 
   // Independent 2-stage Viewer-Left Side Hair (hair_side_R):
-  // Exact mirror: freely swings outward -X down to -1.25; softly clamped inward +X at +0.52.
+  // Exact mirror: freely swings outward -X down to -1.25; softly drapes inward +X at +0.68.
   private hairSideRChain = new RotationalPendulumChain([
     {
       length: 0.95,
       reaction: 1.05,
-      damping: 4.6,
-      stiffness: 12,
-      gravityWeight: 0.9,
+      damping: 4.4,
+      stiffness: 6.5,
+      gravityWeight: 1.0,
       scale: 1.75,
-      minAngle: -0.92,
-      maxAngle: 0.31,
+      minAngle: -0.98,
+      maxAngle: 0.44,
       minOutput: -1.25,
-      maxOutput: 0.52,
+      maxOutput: 0.68,
     },
     {
       length: 1.24,
       reaction: 1.22,
-      damping: 3.8,
-      stiffness: 22,
-      gravityWeight: 0.95,
+      damping: 3.6,
+      stiffness: 18,
+      gravityWeight: 1.05,
       scale: 2.05,
-      minAngle: -0.98,
-      maxAngle: 0.27,
+      minAngle: -1.05,
+      maxAngle: 0.40,
       minOutput: -1.25,
-      maxOutput: 0.52,
+      maxOutput: 0.68,
     },
   ]);
 
-  // 2-stage Heavy Long Back Hair (strong gravity 0.95, smooth roll/yaw/pitch drape)
+  // 2-stage Heavy Long Back Hair (strong gravity 1.05, supple root hinge so long hair hangs true vertical!)
   private hairBackChain = new RotationalPendulumChain([
     {
       length: 1.18,
       reaction: 0.94,
-      damping: 4.2,
-      stiffness: 10,
-      gravityWeight: 0.95,
+      damping: 4.0,
+      stiffness: 5.5,
+      gravityWeight: 1.05,
       scale: 1.65,
-      minAngle: -0.95,
-      maxAngle: 0.95,
-      minOutput: -1.2,
-      maxOutput: 1.2,
+      minAngle: -1.05,
+      maxAngle: 1.05,
+      minOutput: -1.25,
+      maxOutput: 1.25,
     },
     {
       length: 1.48,
       reaction: 1.12,
-      damping: 3.4,
-      stiffness: 18,
-      gravityWeight: 0.98,
+      damping: 3.3,
+      stiffness: 15,
+      gravityWeight: 1.08,
       scale: 1.95,
-      minAngle: -1.08,
-      maxAngle: 1.08,
-      minOutput: -1.2,
-      maxOutput: 1.2,
+      minAngle: -1.15,
+      maxAngle: 1.15,
+      minOutput: -1.25,
+      maxOutput: 1.25,
     },
   ]);
 
-  // Springy upright Ahoge stalk (elastic upright stiffness, light inverted gravity feel)
+  // Springy upright Ahoge stalk (+ParamAhoge = CW lean right; gravity droops WITH tilt, snap lags opposite!)
   private ahogeChain = new RotationalPendulumChain([
     {
       length: 0.62,
       reaction: 1.45,
       damping: 3.2,
-      stiffness: 34,
-      gravityWeight: -0.22,
+      stiffness: 28,
+      gravityWeight: 0.34,
       scale: 1.85,
       minAngle: -0.92,
       maxAngle: 0.92,
