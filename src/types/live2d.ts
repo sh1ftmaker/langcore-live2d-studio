@@ -75,9 +75,9 @@ export interface StudioCharacter {
 }
 
 export const STUDIO_CHARACTERS: StudioCharacter[] = [
-  { id: 'knight', name: 'Knight', studioTitle: 'Knight Studio', rigUrl: './models/knight/rig.json' },
-  { id: 'goth', name: 'Goth', studioTitle: 'Goth Studio', rigUrl: './models/goth/rig.json' },
-  { id: 'punk', name: 'Punk', studioTitle: 'Punk Studio', rigUrl: './models/punk/rig.json' },
+  { id: 'knight', name: 'Knight', studioTitle: 'Knight Studio', rigUrl: './models/knight/rig.json?v=20261209v4' },
+  { id: 'goth', name: 'Goth', studioTitle: 'Goth Studio', rigUrl: './models/goth/rig.json?v=20261209v4' },
+  { id: 'punk', name: 'Punk', studioTitle: 'Punk Studio', rigUrl: './models/punk/rig.json?v=20261209v4' },
   { id: 'langcore', name: '语核酱', studioTitle: '语核酱 Studio', rigUrl: './model/rig.json' },
 ];
 

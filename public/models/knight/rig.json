@@ -12,12 +12,12 @@
     0.3385416666666667
   ],
   "eyeLCenter": [
-    0.5802607683650501,
-    0.23534616712707182
+    0.5895717592592592,
+    0.2361458333333333
   ],
   "eyeRCenter": [
-    0.46639384920634924,
-    0.23440600198412698
+    0.4595370370370371,
+    0.23449652777777777
   ],
   "mouthCenter": [
     0.5219907407407407,
@@ -36,7 +36,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/knight/parts/back_hair.png",
+      "src": "./models/knight/parts/back_hair.png?v=20261209v4",
       "bounds": {
         "x": 125,
         "y": 4,
@@ -58,7 +58,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/knight/parts/cape_back.png",
+      "src": "./models/knight/parts/cape_back.png?v=20261209v4",
       "bounds": {
         "x": 52,
         "y": 382,
@@ -80,7 +80,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/knight/parts/arm_R.png",
+      "src": "./models/knight/parts/arm_R.png?v=20261209v4",
       "bounds": {
         "x": 27,
         "y": 368,
@@ -102,7 +102,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/knight/parts/arm_L.png",
+      "src": "./models/knight/parts/arm_L.png?v=20261209v4",
       "bounds": {
         "x": 536,
         "y": 368,
@@ -124,7 +124,7 @@
       ],
       "meshCols": 16,
       "meshRows": 36,
-      "src": "./models/knight/parts/body_inner.png",
+      "src": "./models/knight/parts/body_inner.png?v=20261209v4",
       "bounds": {
         "x": 224,
         "y": 269,
@@ -147,7 +147,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "body_inner",
-      "src": "./models/knight/parts/neck_shadow.png",
+      "src": "./models/knight/parts/neck_shadow.png?v=20261209v4",
       "bounds": {
         "x": 402,
         "y": 358,
@@ -169,7 +169,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/knight/parts/skirt_pleated.png",
+      "src": "./models/knight/parts/skirt_pleated.png?v=20261209v4",
       "bounds": {
         "x": 173,
         "y": 668,
@@ -191,7 +191,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/knight/parts/jacket_torso.png",
+      "src": "./models/knight/parts/jacket_torso.png?v=20261209v4",
       "bounds": {
         "x": 303,
         "y": 355,
@@ -213,7 +213,7 @@
       ],
       "meshCols": 8,
       "meshRows": 8,
-      "src": "./models/knight/parts/pauldron_R.png",
+      "src": "./models/knight/parts/pauldron_R.png?v=20261209v4",
       "bounds": {
         "x": 202,
         "y": 368,
@@ -235,7 +235,7 @@
       ],
       "meshCols": 8,
       "meshRows": 8,
-      "src": "./models/knight/parts/pauldron_L.png",
+      "src": "./models/knight/parts/pauldron_L.png?v=20261209v4",
       "bounds": {
         "x": 537,
         "y": 368,
@@ -257,7 +257,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/knight/parts/ear_R.png",
+      "src": "./models/knight/parts/ear_R.png?v=20261209v4",
       "bounds": {
         "x": 334,
         "y": 250,
@@ -279,7 +279,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/knight/parts/ear_L.png",
+      "src": "./models/knight/parts/ear_L.png?v=20261209v4",
       "bounds": {
         "x": 520,
         "y": 250,
@@ -301,7 +301,7 @@
       ],
       "meshCols": 14,
       "meshRows": 14,
-      "src": "./models/knight/parts/face_base.png",
+      "src": "./models/knight/parts/face_base.png?v=20261209v4",
       "bounds": {
         "x": 344,
         "y": 118,
@@ -318,17 +318,17 @@
       "group": "face",
       "zIndex": 16,
       "pivot": [
-        0.49710648148148145,
-        0.2530381944444444
+        0.5231481481481481,
+        0.2612847222222222
       ],
       "meshCols": 2,
       "meshRows": 2,
-      "src": "./models/knight/parts/nose.png",
+      "src": "./models/knight/parts/nose.png?v=20261209v4",
       "bounds": {
-        "x": 400,
-        "y": 275,
-        "w": 59,
-        "h": 33
+        "x": 445,
+        "y": 294,
+        "w": 14,
+        "h": 14
       },
       "visible": true,
       "opacity": 1
@@ -340,17 +340,17 @@
       "group": "face",
       "zIndex": 17,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_R_sclera.png",
+      "src": "./models/knight/parts/eye_R_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 358,
-        "y": 246,
-        "w": 77,
-        "h": 49
+        "x": 366,
+        "y": 247,
+        "w": 63,
+        "h": 47
       },
       "visible": true,
       "opacity": 1
@@ -362,17 +362,17 @@
       "group": "face",
       "zIndex": 18,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_L_sclera.png",
+      "src": "./models/knight/parts/eye_L_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 471,
-        "y": 247,
-        "w": 76,
-        "h": 49
+        "x": 478,
+        "y": 249,
+        "w": 64,
+        "h": 48
       },
       "visible": true,
       "opacity": 1
@@ -384,18 +384,18 @@
       "group": "face",
       "zIndex": 19,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_R_sclera",
-      "src": "./models/knight/parts/eye_R_iris.png",
+      "src": "./models/knight/parts/eye_R_iris.png?v=20261209v4",
       "bounds": {
-        "x": 382,
-        "y": 252,
-        "w": 44,
-        "h": 39
+        "x": 375,
+        "y": 246,
+        "w": 45,
+        "h": 50
       },
       "visible": true,
       "opacity": 1
@@ -407,110 +407,18 @@
       "group": "face",
       "zIndex": 20,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_L_sclera",
-      "src": "./models/knight/parts/eye_L_iris.png",
-      "bounds": {
-        "x": 479,
-        "y": 253,
-        "w": 45,
-        "h": 40
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_sub",
-      "name": "Right Sub-Sparkle",
-      "nameZh": "右眼次高光",
-      "group": "face",
-      "zIndex": 21,
-      "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/knight/parts/eye_R_highlight_sub.png",
-      "bounds": {
-        "x": 389,
-        "y": 270,
-        "w": 31,
-        "h": 17
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_sub",
-      "name": "Left Sub-Sparkle",
-      "nameZh": "左眼次高光",
-      "group": "face",
-      "zIndex": 22,
-      "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/knight/parts/eye_L_highlight_sub.png",
-      "bounds": {
-        "x": 485,
-        "y": 273,
-        "w": 31,
-        "h": 16
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_main",
-      "name": "Right Jelly Highlight",
-      "nameZh": "右眼果冻主高光",
-      "group": "face",
-      "zIndex": 23,
-      "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/knight/parts/eye_R_highlight_main.png",
-      "bounds": {
-        "x": 389,
-        "y": 257,
-        "w": 22,
-        "h": 23
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_main",
-      "name": "Left Jelly Highlight",
-      "nameZh": "左眼果冻主高光",
-      "group": "face",
-      "zIndex": 24,
-      "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/knight/parts/eye_L_highlight_main.png",
+      "src": "./models/knight/parts/eye_L_iris.png?v=20261209v4",
       "bounds": {
         "x": 486,
-        "y": 259,
-        "w": 19,
-        "h": 23
+        "y": 248,
+        "w": 48,
+        "h": 50
       },
       "visible": true,
       "opacity": 1
@@ -522,13 +430,13 @@
       "group": "face",
       "zIndex": 25,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_R_sclera",
-      "src": "./models/knight/parts/eye_R_starry.png",
+      "src": "./models/knight/parts/eye_R_starry.png?v=20261209v4",
       "bounds": {
         "x": 373,
         "y": 232,
@@ -545,13 +453,13 @@
       "group": "face",
       "zIndex": 26,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_L_sclera",
-      "src": "./models/knight/parts/eye_L_starry.png",
+      "src": "./models/knight/parts/eye_L_starry.png?v=20261209v4",
       "bounds": {
         "x": 471,
         "y": 234,
@@ -568,17 +476,17 @@
       "group": "face",
       "zIndex": 27,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 6,
       "meshRows": 2,
-      "src": "./models/knight/parts/eye_R_lashes_lower.png",
+      "src": "./models/knight/parts/eye_R_lashes_lower.png?v=20261209v4",
       "bounds": {
-        "x": 377,
-        "y": 276,
-        "w": 50,
-        "h": 16
+        "x": 385,
+        "y": 279,
+        "w": 35,
+        "h": 15
       },
       "visible": true,
       "opacity": 1
@@ -590,17 +498,17 @@
       "group": "face",
       "zIndex": 28,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 6,
       "meshRows": 2,
-      "src": "./models/knight/parts/eye_L_lashes_lower.png",
+      "src": "./models/knight/parts/eye_L_lashes_lower.png?v=20261209v4",
       "bounds": {
-        "x": 478,
-        "y": 277,
-        "w": 52,
-        "h": 18
+        "x": 485,
+        "y": 281,
+        "w": 35,
+        "h": 16
       },
       "visible": true,
       "opacity": 1
@@ -608,21 +516,21 @@
     {
       "id": "eye_R_lashes_upper",
       "name": "Right Upper Lash",
-      "nameZh": "右眼上睫毛",
+      "nameZh": "右眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 29,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_R_lashes_upper.png",
+      "src": "./models/knight/parts/eye_R_lashes_upper.png?v=20261209v4",
       "bounds": {
-        "x": 350,
-        "y": 237,
-        "w": 84,
-        "h": 49
+        "x": 349,
+        "y": 236,
+        "w": 86,
+        "h": 52
       },
       "visible": true,
       "opacity": 1
@@ -630,65 +538,21 @@
     {
       "id": "eye_L_lashes_upper",
       "name": "Left Upper Lash",
-      "nameZh": "左眼上睫毛",
+      "nameZh": "左眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 30,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_L_lashes_upper.png",
+      "src": "./models/knight/parts/eye_L_lashes_upper.png?v=20261209v4",
       "bounds": {
-        "x": 473,
-        "y": 238,
-        "w": 84,
-        "h": 49
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_crease",
-      "name": "Right Eyelid Crease",
-      "nameZh": "右眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 31,
-      "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/knight/parts/eye_R_crease.png",
-      "bounds": {
-        "x": 363,
-        "y": 240,
-        "w": 63,
-        "h": 20
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_crease",
-      "name": "Left Eyelid Crease",
-      "nameZh": "左眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 32,
-      "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/knight/parts/eye_L_crease.png",
-      "bounds": {
-        "x": 481,
-        "y": 241,
-        "w": 63,
-        "h": 19
+        "x": 471,
+        "y": 237,
+        "w": 86,
+        "h": 54
       },
       "visible": true,
       "opacity": 1
@@ -700,12 +564,12 @@
       "group": "face",
       "zIndex": 33,
       "pivot": [
-        0.46639384920634924,
-        0.23440600198412698
+        0.4595370370370371,
+        0.23449652777777777
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_R_closed.png",
+      "src": "./models/knight/parts/eye_R_closed.png?v=20261209v4",
       "bounds": {
         "x": 348,
         "y": 241,
@@ -722,12 +586,12 @@
       "group": "face",
       "zIndex": 34,
       "pivot": [
-        0.5802607683650501,
-        0.23534616712707182
+        0.5895717592592592,
+        0.2361458333333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/eye_L_closed.png",
+      "src": "./models/knight/parts/eye_L_closed.png?v=20261209v4",
       "bounds": {
         "x": 471,
         "y": 243,
@@ -749,7 +613,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/knight/parts/mouth_cavity.png",
+      "src": "./models/knight/parts/mouth_cavity.png?v=20261209v4",
       "bounds": {
         "x": 417,
         "y": 302,
@@ -772,7 +636,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "mouth_cavity",
-      "src": "./models/knight/parts/mouth_tongue.png",
+      "src": "./models/knight/parts/mouth_tongue.png?v=20261209v4",
       "bounds": {
         "x": 417,
         "y": 316,
@@ -795,7 +659,7 @@
       "meshCols": 6,
       "meshRows": 2,
       "clipBy": "mouth_cavity",
-      "src": "./models/knight/parts/mouth_teeth.png",
+      "src": "./models/knight/parts/mouth_teeth.png?v=20261209v4",
       "bounds": {
         "x": 430,
         "y": 305,
@@ -817,7 +681,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/knight/parts/mouth_lip_open.png",
+      "src": "./models/knight/parts/mouth_lip_open.png?v=20261209v4",
       "bounds": {
         "x": 417,
         "y": 302,
@@ -839,7 +703,7 @@
       ],
       "meshCols": 6,
       "meshRows": 6,
-      "src": "./models/knight/parts/mouth_pout.png",
+      "src": "./models/knight/parts/mouth_pout.png?v=20261209v4",
       "bounds": {
         "x": 396,
         "y": 294,
@@ -861,7 +725,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/knight/parts/mouth_closed.png",
+      "src": "./models/knight/parts/mouth_closed.png?v=20261209v4",
       "bounds": {
         "x": 428,
         "y": 317,
@@ -883,7 +747,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/knight/parts/brow_R.png",
+      "src": "./models/knight/parts/brow_R.png?v=20261209v4",
       "bounds": {
         "x": 357,
         "y": 209,
@@ -905,7 +769,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/knight/parts/brow_L.png",
+      "src": "./models/knight/parts/brow_L.png?v=20261209v4",
       "bounds": {
         "x": 471,
         "y": 211,
@@ -927,7 +791,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/knight/parts/hair_side_R.png",
+      "src": "./models/knight/parts/hair_side_R.png?v=20261209v4",
       "bounds": {
         "x": 298,
         "y": 108,
@@ -949,7 +813,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/knight/parts/hair_side_L.png",
+      "src": "./models/knight/parts/hair_side_L.png?v=20261209v4",
       "bounds": {
         "x": 479,
         "y": 110,
@@ -971,7 +835,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/knight/parts/hair_bangs.png",
+      "src": "./models/knight/parts/hair_bangs.png?v=20261209v4",
       "bounds": {
         "x": 298,
         "y": 92,
@@ -993,7 +857,7 @@
       ],
       "meshCols": 6,
       "meshRows": 6,
-      "src": "./models/knight/parts/ahoge.png",
+      "src": "./models/knight/parts/ahoge.png?v=20261209v4",
       "bounds": {
         "x": 374,
         "y": 16,

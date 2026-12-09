@@ -12,12 +12,12 @@
     0.3671875
   ],
   "eyeLCenter": [
-    0.5586768046982167,
-    0.25268856095679015
+    0.5690740740740741,
+    0.2507552083333333
   ],
   "eyeRCenter": [
-    0.4516233962720891,
-    0.25910796417332366
+    0.4406712962962963,
+    0.2614930555555556
   ],
   "mouthCenter": [
     0.5104166666666666,
@@ -36,7 +36,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/punk/parts/back_hair.png",
+      "src": "./models/punk/parts/back_hair.png?v=20261209v4",
       "bounds": {
         "x": 24,
         "y": 6,
@@ -58,7 +58,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/arm_R.png",
+      "src": "./models/punk/parts/arm_R.png?v=20261209v4",
       "bounds": {
         "x": 14,
         "y": 423,
@@ -80,7 +80,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/arm_L.png",
+      "src": "./models/punk/parts/arm_L.png?v=20261209v4",
       "bounds": {
         "x": 522,
         "y": 422,
@@ -102,7 +102,7 @@
       ],
       "meshCols": 16,
       "meshRows": 36,
-      "src": "./models/punk/parts/body_inner.png",
+      "src": "./models/punk/parts/body_inner.png?v=20261209v4",
       "bounds": {
         "x": 221,
         "y": 351,
@@ -125,7 +125,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "body_inner",
-      "src": "./models/punk/parts/neck_shadow.png",
+      "src": "./models/punk/parts/neck_shadow.png?v=20261209v4",
       "bounds": {
         "x": 399,
         "y": 388,
@@ -147,7 +147,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/punk/parts/skirt_pleated.png",
+      "src": "./models/punk/parts/skirt_pleated.png?v=20261209v4",
       "bounds": {
         "x": 181,
         "y": 727,
@@ -169,7 +169,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/punk/parts/jacket_torso.png",
+      "src": "./models/punk/parts/jacket_torso.png?v=20261209v4",
       "bounds": {
         "x": 236,
         "y": 380,
@@ -191,7 +191,7 @@
       ],
       "meshCols": 8,
       "meshRows": 10,
-      "src": "./models/punk/parts/hip_pouch_ribbon_L.png",
+      "src": "./models/punk/parts/hip_pouch_ribbon_L.png?v=20261209v4",
       "bounds": {
         "x": 197,
         "y": 957,
@@ -213,7 +213,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/punk/parts/ear_R.png",
+      "src": "./models/punk/parts/ear_R.png?v=20261209v4",
       "bounds": {
         "x": 310,
         "y": 298,
@@ -235,7 +235,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/punk/parts/ear_L.png",
+      "src": "./models/punk/parts/ear_L.png?v=20261209v4",
       "bounds": {
         "x": 516,
         "y": 277,
@@ -257,7 +257,7 @@
       ],
       "meshCols": 14,
       "meshRows": 14,
-      "src": "./models/punk/parts/face_base.png",
+      "src": "./models/punk/parts/face_base.png?v=20261209v4",
       "bounds": {
         "x": 323,
         "y": 126,
@@ -274,17 +274,17 @@
       "group": "face",
       "zIndex": 16,
       "pivot": [
-        0.48900462962962965,
-        0.2738715277777778
+        0.5075231481481481,
+        0.2799479166666667
       ],
       "meshCols": 2,
       "meshRows": 2,
-      "src": "./models/punk/parts/nose.png",
+      "src": "./models/punk/parts/nose.png?v=20261209v4",
       "bounds": {
-        "x": 400,
-        "y": 302,
-        "w": 45,
-        "h": 27
+        "x": 432,
+        "y": 316,
+        "w": 13,
+        "h": 13
       },
       "visible": true,
       "opacity": 1
@@ -296,17 +296,17 @@
       "group": "face",
       "zIndex": 17,
       "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
+        0.4406712962962963,
+        0.2614930555555556
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_sclera.png",
+      "src": "./models/punk/parts/eye_R_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 337,
-        "y": 282,
-        "w": 85,
-        "h": 40
+        "x": 346,
+        "y": 278,
+        "w": 71,
+        "h": 48
       },
       "visible": true,
       "opacity": 1
@@ -318,17 +318,17 @@
       "group": "face",
       "zIndex": 18,
       "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
+        0.5690740740740741,
+        0.2507552083333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_sclera.png",
+      "src": "./models/punk/parts/eye_L_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 452,
-        "y": 264,
-        "w": 84,
-        "h": 48
+        "x": 459,
+        "y": 265,
+        "w": 66,
+        "h": 49
       },
       "visible": true,
       "opacity": 1
@@ -340,18 +340,18 @@
       "group": "face",
       "zIndex": 19,
       "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
+        0.4406712962962963,
+        0.2614930555555556
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_iris.png",
+      "src": "./models/punk/parts/eye_R_iris.png?v=20261209v4",
       "bounds": {
-        "x": 369,
-        "y": 282,
-        "w": 44,
-        "h": 39
+        "x": 361,
+        "y": 277,
+        "w": 40,
+        "h": 50
       },
       "visible": true,
       "opacity": 1
@@ -363,110 +363,18 @@
       "group": "face",
       "zIndex": 20,
       "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
+        0.5690740740740741,
+        0.2507552083333333
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_iris.png",
-      "bounds": {
-        "x": 460,
-        "y": 273,
-        "w": 45,
-        "h": 37
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_sub",
-      "name": "Right Sub-Sparkle",
-      "nameZh": "右眼次高光",
-      "group": "face",
-      "zIndex": 21,
-      "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_highlight_sub.png",
-      "bounds": {
-        "x": 387,
-        "y": 299,
-        "w": 14,
-        "h": 14
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_sub",
-      "name": "Left Sub-Sparkle",
-      "nameZh": "左眼次高光",
-      "group": "face",
-      "zIndex": 22,
-      "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_highlight_sub.png",
+      "src": "./models/punk/parts/eye_L_iris.png?v=20261209v4",
       "bounds": {
         "x": 472,
-        "y": 293,
-        "w": 19,
-        "h": 13
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_main",
-      "name": "Right Jelly Highlight",
-      "nameZh": "右眼果冻主高光",
-      "group": "face",
-      "zIndex": 23,
-      "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_highlight_main.png",
-      "bounds": {
-        "x": 385,
-        "y": 286,
-        "w": 11,
-        "h": 11
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_main",
-      "name": "Left Jelly Highlight",
-      "nameZh": "左眼果冻主高光",
-      "group": "face",
-      "zIndex": 24,
-      "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_highlight_main.png",
-      "bounds": {
-        "x": 475,
-        "y": 280,
-        "w": 11,
-        "h": 10
+        "y": 264,
+        "w": 41,
+        "h": 52
       },
       "visible": true,
       "opacity": 1
@@ -478,13 +386,13 @@
       "group": "face",
       "zIndex": 25,
       "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
+        0.4406712962962963,
+        0.2614930555555556
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_R_sclera",
-      "src": "./models/punk/parts/eye_R_starry.png",
+      "src": "./models/punk/parts/eye_R_starry.png?v=20261209v4",
       "bounds": {
         "x": 366,
         "y": 267,
@@ -501,13 +409,13 @@
       "group": "face",
       "zIndex": 26,
       "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
+        0.5690740740740741,
+        0.2507552083333333
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_L_sclera",
-      "src": "./models/punk/parts/eye_L_starry.png",
+      "src": "./models/punk/parts/eye_L_starry.png?v=20261209v4",
       "bounds": {
         "x": 456,
         "y": 259,
@@ -518,67 +426,23 @@
       "opacity": 1
     },
     {
-      "id": "eye_R_lashes_lower",
-      "name": "Right Lower Lash",
-      "nameZh": "右眼下睫毛",
-      "group": "face",
-      "zIndex": 27,
-      "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/punk/parts/eye_R_lashes_lower.png",
-      "bounds": {
-        "x": 362,
-        "y": 304,
-        "w": 50,
-        "h": 18
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_lashes_lower",
-      "name": "Left Lower Lash",
-      "nameZh": "左眼下睫毛",
-      "group": "face",
-      "zIndex": 28,
-      "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/punk/parts/eye_L_lashes_lower.png",
-      "bounds": {
-        "x": 460,
-        "y": 297,
-        "w": 54,
-        "h": 13
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
       "id": "eye_R_lashes_upper",
       "name": "Right Upper Lash",
-      "nameZh": "右眼上睫毛",
+      "nameZh": "右眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 29,
       "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
+        0.4406712962962963,
+        0.2614930555555556
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_lashes_upper.png",
+      "src": "./models/punk/parts/eye_R_lashes_upper.png?v=20261209v4",
       "bounds": {
-        "x": 329,
-        "y": 265,
-        "w": 93,
-        "h": 49
+        "x": 328,
+        "y": 264,
+        "w": 94,
+        "h": 61
       },
       "visible": true,
       "opacity": 1
@@ -586,65 +450,21 @@
     {
       "id": "eye_L_lashes_upper",
       "name": "Left Upper Lash",
-      "nameZh": "左眼上睫毛",
+      "nameZh": "左眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 30,
       "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
+        0.5690740740740741,
+        0.2507552083333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_lashes_upper.png",
+      "src": "./models/punk/parts/eye_L_lashes_upper.png?v=20261209v4",
       "bounds": {
-        "x": 453,
-        "y": 252,
-        "w": 88,
-        "h": 55
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_crease",
-      "name": "Right Eyelid Crease",
-      "nameZh": "右眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 31,
-      "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/punk/parts/eye_R_crease.png",
-      "bounds": {
-        "x": 332,
-        "y": 268,
-        "w": 77,
-        "h": 21
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_crease",
-      "name": "Left Eyelid Crease",
-      "nameZh": "左眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 32,
-      "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/punk/parts/eye_L_crease.png",
-      "bounds": {
-        "x": 457,
-        "y": 255,
-        "w": 82,
-        "h": 26
+        "x": 452,
+        "y": 251,
+        "w": 89,
+        "h": 63
       },
       "visible": true,
       "opacity": 1
@@ -656,12 +476,12 @@
       "group": "face",
       "zIndex": 33,
       "pivot": [
-        0.4516233962720891,
-        0.25910796417332366
+        0.4406712962962963,
+        0.2614930555555556
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_R_closed.png",
+      "src": "./models/punk/parts/eye_R_closed.png?v=20261209v4",
       "bounds": {
         "x": 335,
         "y": 278,
@@ -678,12 +498,12 @@
       "group": "face",
       "zIndex": 34,
       "pivot": [
-        0.5586768046982167,
-        0.25268856095679015
+        0.5690740740740741,
+        0.2507552083333333
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/eye_L_closed.png",
+      "src": "./models/punk/parts/eye_L_closed.png?v=20261209v4",
       "bounds": {
         "x": 451,
         "y": 266,
@@ -705,7 +525,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_cavity.png",
+      "src": "./models/punk/parts/mouth_cavity.png?v=20261209v4",
       "bounds": {
         "x": 408,
         "y": 333,
@@ -728,7 +548,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "mouth_cavity",
-      "src": "./models/punk/parts/mouth_tongue.png",
+      "src": "./models/punk/parts/mouth_tongue.png?v=20261209v4",
       "bounds": {
         "x": 410,
         "y": 349,
@@ -751,7 +571,7 @@
       "meshCols": 6,
       "meshRows": 2,
       "clipBy": "mouth_cavity",
-      "src": "./models/punk/parts/mouth_teeth.png",
+      "src": "./models/punk/parts/mouth_teeth.png?v=20261209v4",
       "bounds": {
         "x": 418,
         "y": 338,
@@ -773,7 +593,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_lip_open.png",
+      "src": "./models/punk/parts/mouth_lip_open.png?v=20261209v4",
       "bounds": {
         "x": 408,
         "y": 333,
@@ -795,7 +615,7 @@
       ],
       "meshCols": 6,
       "meshRows": 6,
-      "src": "./models/punk/parts/mouth_pout.png",
+      "src": "./models/punk/parts/mouth_pout.png?v=20261209v4",
       "bounds": {
         "x": 421,
         "y": 332,
@@ -817,7 +637,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/punk/parts/mouth_closed.png",
+      "src": "./models/punk/parts/mouth_closed.png?v=20261209v4",
       "bounds": {
         "x": 412,
         "y": 339,
@@ -839,7 +659,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/punk/parts/brow_R.png",
+      "src": "./models/punk/parts/brow_R.png?v=20261209v4",
       "bounds": {
         "x": 348,
         "y": 243,
@@ -861,7 +681,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/punk/parts/brow_L.png",
+      "src": "./models/punk/parts/brow_L.png?v=20261209v4",
       "bounds": {
         "x": 445,
         "y": 234,
@@ -883,7 +703,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/hair_side_R.png",
+      "src": "./models/punk/parts/hair_side_R.png?v=20261209v4",
       "bounds": {
         "x": 250,
         "y": 141,
@@ -905,7 +725,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/punk/parts/hair_side_L.png",
+      "src": "./models/punk/parts/hair_side_L.png?v=20261209v4",
       "bounds": {
         "x": 473,
         "y": 138,
@@ -927,7 +747,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/punk/parts/hair_bangs.png",
+      "src": "./models/punk/parts/hair_bangs.png?v=20261209v4",
       "bounds": {
         "x": 265,
         "y": 110,

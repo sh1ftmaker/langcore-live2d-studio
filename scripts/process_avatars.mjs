@@ -287,6 +287,8 @@ function findBBox(png, alphaThreshold = 8) {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, empty: false };
 }
 
+const ASSET_VERSION = '20261209v4';
+
 function cropAndSave(png, outPartsDir, relPrefix, outName, pad = 8) {
   const rawBox = findBBox(png, 8);
   const x0 = Math.max(0, rawBox.x - pad);
@@ -309,248 +311,224 @@ function cropAndSave(png, outPartsDir, relPrefix, outName, pad = 8) {
   const outPath = path.join(outPartsDir, `${outName}.png`);
   fs.writeFileSync(outPath, PNG.sync.write(cropped));
   return {
-    src: `${relPrefix}/${outName}.png`,
+    src: `${relPrefix}/${outName}.png?v=${ASSET_VERSION}`,
     bounds: { x: x0, y: y0, w, h },
     rawBox,
   };
 }
 
 /**
- * Color-agnostic commercial 7-layer Eye Jelly splitter (works for blue, violet, magenta, gold, etc.)
+ * Bilinearly translates & scales a source RGBA layer from (srcCx, srcCy) to (dstCx, dstCy)
  */
-function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], excludeMask = null) {
-  const xMin = Math.max(0, box.minX - 4);
-  const xMax = Math.min(W - 1, box.maxX + 4);
-  const yMin = Math.max(0, box.minY - 6);
-  const yMax = Math.min(H - 1, box.maxY + 4);
+function resampleLayer(src, srcCx, srcCy, dstCx, dstCy, scaleX = 1, scaleY = 1, srcMask = null) {
+  const out = createEmpty(W, H);
+  const invSX = 1 / scaleX;
+  const invSY = 1 / scaleY;
+  // Determine tight dst bounds from src bbox
+  const sBox = findBBox(src, 8);
+  if (sBox.empty) return out;
+  const halfW = Math.ceil((sBox.w * 0.5 + 4) * scaleX);
+  const halfH = Math.ceil((sBox.h * 0.5 + 4) * scaleY);
+  const sMidX = sBox.x + sBox.w * 0.5;
+  const sMidY = sBox.y + sBox.h * 0.5;
+  const approxDstX = dstCx + (sMidX - srcCx) * scaleX;
+  const approxDstY = dstCy + (sMidY - srcCy) * scaleY;
 
-  // Locate strongly saturated iris pixels (color-agnostic, immune to sclera/lash shadow!)
-  const irisPts = [];
-  let sumX = 0, sumY = 0, sumR = 0, sumG = 0, sumB = 0;
+  const x0 = Math.max(0, Math.floor(approxDstX - halfW));
+  const x1 = Math.min(W - 1, Math.ceil(approxDstX + halfW));
+  const y0 = Math.max(0, Math.floor(approxDstY - halfH));
+  const y1 = Math.min(H - 1, Math.ceil(approxDstY + halfH));
 
-  for (let y = yMin; y <= yMax; y++) {
-    for (let x = xMin; x <= xMax; x++) {
-      if (excludeMask && excludeMask[y * W + x]) continue;
-      const i = (y * W + x) * 4;
-      const r = featuresPng.data[i];
-      const g = featuresPng.data[i + 1];
-      const b = featuresPng.data[i + 2];
-      const a = featuresPng.data[i + 3];
-      if (a < 140) continue;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      if (sat > 55 && lum > 28 && lum < 228) {
-        irisPts.push(x, y);
-        sumX += x; sumY += y;
-        sumR += r; sumG += g; sumB += b;
+  for (let y = y0; y <= y1; y++) {
+    const sy = srcCy + (y - dstCy) * invSY;
+    const iy = Math.floor(sy);
+    if (iy < 0 || iy >= H - 1) continue;
+    const fy = sy - iy;
+    for (let x = x0; x <= x1; x++) {
+      const sx = srcCx + (x - dstCx) * invSX;
+      const ix = Math.floor(sx);
+      if (ix < 0 || ix >= W - 1) continue;
+      const fx = sx - ix;
+
+      const p00 = iy * W + ix;
+      const p10 = p00 + 1;
+      const p01 = p00 + W;
+      const p11 = p01 + 1;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const a00 = (srcMask && !srcMask[p00]) ? 0 : src.data[p00 * 4 + 3];
+      const a10 = (srcMask && !srcMask[p10]) ? 0 : src.data[p10 * 4 + 3];
+      const a01 = (srcMask && !srcMask[p01]) ? 0 : src.data[p01 * 4 + 3];
+      const a11 = (srcMask && !srcMask[p11]) ? 0 : src.data[p11 * 4 + 3];
+
+      const aOut = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+      if (aOut < 4) continue;
+
+      const wSum = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+      const rOut = (src.data[p00 * 4] * a00 * w00 + src.data[p10 * 4] * a10 * w10 + src.data[p01 * 4] * a01 * w01 + src.data[p11 * 4] * a11 * w11) / wSum;
+      const gOut = (src.data[p00 * 4 + 1] * a00 * w00 + src.data[p10 * 4 + 1] * a10 * w10 + src.data[p01 * 4 + 1] * a01 * w01 + src.data[p11 * 4 + 1] * a11 * w11) / wSum;
+      const bOut = (src.data[p00 * 4 + 2] * a00 * w00 + src.data[p10 * 4 + 2] * a10 * w10 + src.data[p01 * 4 + 2] * a01 * w01 + src.data[p11 * 4 + 2] * a11 * w11) / wSum;
+
+      const di = (y * W + x) * 4;
+      out.data[di] = clamp(Math.round(rOut), 0, 255);
+      out.data[di + 1] = clamp(Math.round(gOut), 0, 255);
+      out.data[di + 2] = clamp(Math.round(bOut), 0, 255);
+      out.data[di + 3] = clamp(Math.round(aOut), 0, 255);
+    }
+  }
+  return out;
+}
+
+/**
+ * Ground-up dedicated-layer NB3 eye extractor (ZERO heuristic iris/lash color ripping!).
+ * Uses dedicated isolated NB3 sheets: eye_whites (sclera), eye_irises (complete unobstructed iris),
+ * and eye_lashes (hollow upper lashes + lower lashes + close crease), sub-pixel aligned to the canonical eye!
+ */
+function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, refEyeComp, browBox) {
+  const isRight = side === 'R';
+  const inHalf = (x) => (isRight ? x < MID_X : x >= MID_X);
+
+  // 1. Split hollow eye_lashes into upper lash, lower lash, and close crease by connected components
+  const lashesHalf = copyRegion(eyeLashesPng, (x) => inHalf(x));
+  const { comps: lComps, labels: lLabels } = findComponentsWithLabels(lashesHalf, 16);
+  const mainUpper = [...lComps].sort((a, b) => b.count - a.count)[0];
+  if (!mainUpper) {
+    throw new Error(`Failed to detect upper lash on side ${side} in eye_lashes!`);
+  }
+
+  const lowerIds = new Set();
+  const creaseIds = new Set();
+  for (const c of lComps) {
+    if (c.id === mainUpper.id) continue;
+    // Lower lash sits strictly below upper lash center and near/below bottom of eye opening
+    if (c.cy > mainUpper.cy + mainUpper.h * 0.32 && c.minY <= mainUpper.maxY + 34 && c.maxX >= mainUpper.minX - 6 && c.minX <= mainUpper.maxX + 6) {
+      lowerIds.add(c.id);
+    }
+    // Double-eyelid crease must sit closely above upper lash (<= 8px gap), be delicate (h <= 11),
+    // and never overlap the eyebrow height (prevents duplicate eyebrow arcs on eye_lashes sheets!)
+    else if (
+      c.maxY <= mainUpper.minY + 3 &&
+      mainUpper.minY - c.maxY <= 8 &&
+      c.w >= 10 &&
+      c.w <= mainUpper.w * 0.68 &&
+      c.h <= 11 &&
+      (browBox.empty || c.minY > browBox.y + browBox.h - 2)
+    ) {
+      creaseIds.add(c.id);
+    }
+  }
+
+  const upperMask = new Uint8Array(W * H);
+  const lowerMask = new Uint8Array(W * H);
+  const creaseMask = new Uint8Array(W * H);
+  let lMinX = mainUpper.minX, lMaxX = mainUpper.maxX, lMinY = mainUpper.minY, lMaxY = mainUpper.maxY;
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const lid = lLabels[y * W + x];
+      if (lid === mainUpper.id) upperMask[y * W + x] = 1;
+      else if (lowerIds.has(lid)) {
+        lowerMask[y * W + x] = 1;
+        if (x < lMinX) lMinX = x;
+        if (x > lMaxX) lMaxX = x;
+        if (y < lMinY) lMinY = y;
+        if (y > lMaxY) lMaxY = y;
+      } else if (creaseIds.has(lid)) {
+        creaseMask[y * W + x] = 1;
       }
     }
   }
 
-  const count = irisPts.length / 2;
-  const cx = count > 20 ? sumX / count : (box.minX + box.maxX) / 2;
-  const cy = count > 20 ? sumY / count : (box.minY + box.maxY) / 2;
-  let varX = 0, varY = 0;
-  for (let k = 0; k < irisPts.length; k += 2) {
-    const dx = irisPts[k] - cx;
-    const dy = irisPts[k + 1] - cy;
-    varX += dx * dx;
-    varY += dy * dy;
+  // Align the lash group cleanly onto the canonical reference eye position & width
+  const lGroupW = Math.max(16, lMaxX - lMinX + 1);
+  const lGroupH = Math.max(12, lMaxY - lMinY + 1);
+  const lSrcCx = (lMinX + lMaxX) * 0.5;
+  const lSrcCy = (lMinY + lMaxY) * 0.5;
+  const refCx = (refEyeComp.minX + refEyeComp.maxX) * 0.5;
+  const refCy = (refEyeComp.minY + refEyeComp.maxY) * 0.5;
+  const lashScale = clamp(refEyeComp.w / lGroupW, 0.86, 1.16);
+
+  const lashesUpperPng = resampleLayer(lashesHalf, lSrcCx, lSrcCy, refCx, refCy, lashScale, lashScale, upperMask);
+  const lashesLowerPng = resampleLayer(lashesHalf, lSrcCx, lSrcCy, refCx, refCy, lashScale, lashScale, lowerMask);
+  const creasePng = resampleLayer(lashesHalf, lSrcCx, lSrcCy, refCx, refCy, lashScale, lashScale, creaseMask);
+
+  // Measure the EXACT aligned hollow opening between aligned upper & lower lashes!
+  const uBox = findBBox(lashesUpperPng, 24);
+  const loBox = findBBox(lashesLowerPng, 20);
+  // Find exact hollow interior center & span under the upper lash arch
+  const hollowTop = uBox.y + uBox.h * 0.28;
+  const hollowBot = loBox.empty ? uBox.y + uBox.h * 0.98 : loBox.y + loBox.h * 0.48;
+  const hollowH = Math.max(18, hollowBot - hollowTop);
+  const hollowW = Math.max(28, uBox.w * 0.72);
+  // Winged outer lash extends toward temple (left for R, right for L), so shift hollow center slightly inward
+  const hollowCx = isRight ? uBox.x + uBox.w * 0.57 : uBox.x + uBox.w * 0.43;
+  const hollowCy = (hollowTop + hollowBot) * 0.5;
+
+  // 2. Extract smooth almond sclera directly from eye_whites and nestle cleanly inside the hollow opening!
+  const whitesHalf = copyRegion(eyeWhitesPng, (x) => inHalf(x));
+  const { comps: wComps, labels: wLabels } = findComponentsWithLabels(whitesHalf, 20);
+  const mainWhite = [...wComps].sort((a, b) => b.count - a.count)[0];
+  if (!mainWhite) {
+    throw new Error(`Failed to detect sclera on side ${side} in eye_whites!`);
   }
-  const stdX = count > 20 ? Math.sqrt(varX / count) : 10;
-  const stdY = count > 20 ? Math.sqrt(varY / count) : 11;
-  // For an iris annulus (dark center pupil + colorful ring), true outer iris radius ~= 1.92 * std
-  const rx = count > 20 ? clamp(stdX * 1.92, 14, 27) : Math.max(15, box.w * 0.28);
-  const ry = count > 20 ? clamp(stdY * 1.92, 15, 28) : Math.max(15, box.h * 0.40);
-  const avgR = count > 20 ? sumR / count : fallbackIrisRgb[0];
-  const avgG = count > 20 ? sumG / count : fallbackIrisRgb[1];
-  const avgB = count > 20 ? sumB / count : fallbackIrisRgb[2];
-
-  const isLash = new Uint8Array(W * H);
-  const isCrease = new Uint8Array(W * H);
-  const isInterior = new Uint8Array(W * H);
-
-  for (let y = yMin; y <= yMax; y++) {
-    for (let x = xMin; x <= xMax; x++) {
-      if (excludeMask && excludeMask[y * W + x]) continue;
-      const i = (y * W + x) * 4;
-      const r = featuresPng.data[i];
-      const g = featuresPng.data[i + 1];
-      const b = featuresPng.data[i + 2];
-      const a = featuresPng.data[i + 3];
-      if (a < 18) continue;
-
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      const dx = (x - cx) / rx;
-      const dy = (y - cy) / ry;
-      const dIris = Math.hypot(dx, dy);
-
-      // Keep pupil & iris dark limbal ring strictly INSIDE the iris layer (never on static lashes!)
-      // Upper lash lies above the iris upper lid (y < cy - ry * 0.58) or outside the iris ellipse (dIris > 1.12).
-      // Lower lash lies strictly below the iris bottom (y > cy + ry * 0.88).
-      const isInsideIrisBody = dIris <= 1.12 && y >= cy - ry * 0.58 && y <= cy + ry * 0.88;
-      const isUpperThinCrease = y <= cy - ry * 0.96 && lum > 55 && lum < 215 && sat < 65;
-      const isDarkLash =
-        !isInsideIrisBody &&
-        ((lum < 88 && sat < 55) ||
-          (y < cy - ry * 0.60 && lum < 165 && sat < 48) ||
-          (dIris > 1.12 && lum < 180 && sat < 45) ||
-          (y > cy + ry * 0.88 && lum < 172 && sat < 50));
-
-      if (isUpperThinCrease) isCrease[y * W + x] = 1;
-      else if (isDarkLash) isLash[y * W + x] = 1;
-      else isInterior[y * W + x] = 1;
-    }
+  const whiteMask = new Uint8Array(W * H);
+  for (let p = 0; p < W * H; p++) {
+    if (wLabels[p] === mainWhite.id) whiteMask[p] = 1;
   }
+  // Fit sclera cleanly so its edges tuck 1-2px behind upper & lower lashes (ZERO white overhang!)
+  const scScaleX = clamp((hollowW * 0.98) / Math.max(12, mainWhite.w), 0.78, 1.25);
+  const scScaleY = clamp((hollowH * 1.04) / Math.max(12, mainWhite.h), 0.78, 1.28);
+  const scleraPng = resampleLayer(
+    whitesHalf,
+    (mainWhite.minX + mainWhite.maxX) * 0.5,
+    (mainWhite.minY + mainWhite.maxY) * 0.5,
+    hollowCx,
+    hollowCy,
+    scScaleX,
+    scScaleY,
+    whiteMask
+  );
 
-  const scleraPng = createEmpty(W, H);
-  const irisPng = createEmpty(W, H);
-  const hlMainPng = createEmpty(W, H);
-  const hlSubPng = createEmpty(W, H);
-  const lashesUpperPng = createEmpty(W, H);
-  const lashesLowerPng = createEmpty(W, H);
-  const creasePng = createEmpty(W, H);
-
-  // Per-column upper lash ceiling so sclera NEVER escapes above the upper eyelashes!
-  const colUpperLashY = new Int32Array(W).fill(9999);
-  const colTop = new Int32Array(W).fill(9999);
-  const colBot = new Int32Array(W).fill(-1);
-  for (let y = yMin; y <= yMax; y++) {
-    for (let x = xMin; x <= xMax; x++) {
-      if (isLash[y * W + x] && y < cy + ry * 0.35 && y < colUpperLashY[x]) {
-        colUpperLashY[x] = y;
-      }
-    }
+  // 3. Extract 100% intact, unobstructed complete iris directly from eye_irises (ZERO hole-punching!)
+  const irisesHalf = copyRegion(eyeIrisesPng, (x) => inHalf(x));
+  const { comps: iComps, labels: iLabels } = findComponentsWithLabels(irisesHalf, 20);
+  const mainIris = [...iComps].sort((a, b) => b.count - a.count)[0];
+  if (!mainIris) {
+    throw new Error(`Failed to detect iris on side ${side} in eye_irises!`);
   }
-  for (let y = yMin; y <= yMax; y++) {
-    for (let x = xMin; x <= xMax; x++) {
-      if (isInterior[y * W + x]) {
-        // Must lie below the upper lash ceiling (or within iris vertical band if lash is thinner)
-        const minAllowedY = colUpperLashY[x] < 9999 ? colUpperLashY[x] : Math.round(cy - ry * 0.95);
-        if (y < minAllowedY) continue;
-        if (y < colTop[x]) colTop[x] = y;
-        if (y > colBot[x]) colBot[x] = y;
-      }
-    }
+  const irisMask = new Uint8Array(W * H);
+  for (let p = 0; p < W * H; p++) {
+    if (iLabels[p] === mainIris.id) irisMask[p] = 1;
   }
-
-  // Smooth colTop & colBot with a 5-px box filter so the sclera silhouette is silky smooth at 200% zoom!
-  const smoothTop = new Int32Array(W).fill(9999);
-  const smoothBot = new Int32Array(W).fill(-1);
-  for (let x = xMin; x <= xMax; x++) {
-    if (colBot[x] < colTop[x]) continue;
-    let sumT = 0, sumB = 0, cnt = 0;
-    for (let dx = -2; dx <= 2; dx++) {
-      const nx = x + dx;
-      if (nx >= xMin && nx <= xMax && colBot[nx] >= colTop[nx]) {
-        sumT += colTop[nx];
-        sumB += colBot[nx];
-        cnt++;
-      }
-    }
-    if (cnt > 0) {
-      smoothTop[x] = Math.round(sumT / cnt);
-      smoothBot[x] = Math.round(sumB / cnt);
-    }
-  }
-
-  for (let x = xMin; x <= xMax; x++) {
-    if (smoothBot[x] < smoothTop[x]) continue;
-    const topY = Math.max(yMin, smoothTop[x]);
-    const botY = Math.min(yMax, smoothBot[x] - 1);
-    if (botY <= topY) continue;
-    const span = Math.max(1, botY - topY);
-    for (let y = topY; y <= botY; y++) {
-      const t = (y - topY) / span;
-      const shadow = Math.max(0, 1 - t / 0.38);
-      const i = (y * W + x) * 4;
-      scleraPng.data[i] = Math.round(253 - shadow * 28);
-      scleraPng.data[i + 1] = Math.round(252 - shadow * 26);
-      scleraPng.data[i + 2] = Math.round(255 - shadow * 14);
-      scleraPng.data[i + 3] = y === topY ? 190 : y === botY ? 155 : y === botY - 1 ? 225 : 255;
-    }
-  }
-
-  for (let y = yMin; y <= yMax; y++) {
-    for (let x = xMin; x <= xMax; x++) {
-      if (excludeMask && excludeMask[y * W + x]) continue;
-      const i = (y * W + x) * 4;
-      const r = featuresPng.data[i];
-      const g = featuresPng.data[i + 1];
-      const b = featuresPng.data[i + 2];
-      const a = featuresPng.data[i + 3];
-      if (a < 12) continue;
-
-      if (isCrease[y * W + x]) {
-        creasePng.data[i] = r; creasePng.data[i + 1] = g; creasePng.data[i + 2] = b; creasePng.data[i + 3] = a;
-        continue;
-      }
-      if (isLash[y * W + x]) {
-        if (y >= cy + ry * 0.60) {
-          lashesLowerPng.data[i] = r; lashesLowerPng.data[i + 1] = g; lashesLowerPng.data[i + 2] = b; lashesLowerPng.data[i + 3] = a;
-        } else {
-          lashesUpperPng.data[i] = r; lashesUpperPng.data[i + 1] = g; lashesUpperPng.data[i + 2] = b; lashesUpperPng.data[i + 3] = a;
-        }
-        continue;
-      }
-
-      // Include the entire iris + dark limbal ring + dark pupil (exclude white sclera outside iris!)
-      const dx = (x - cx) / (rx * 1.12);
-      const dy = (y - cy) / (ry * 1.08);
-      const d = Math.hypot(dx, dy);
-      if (d > 1.03) continue;
-
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      // Exclude white/grey sclera pixels outside the core iris while keeping dark limbal ring!
-      if (d > 0.78 && lum > 175 && sat < 36) continue;
-
-      const edgeFade = d < 0.93 ? 1 : Math.max(0, (1.03 - d) / 0.10);
-
-      const isMainHighlight = d < 0.78 && lum > 224 && sat < 68 && y < cy + ry * 0.42;
-      const isSubHighlight = d < 0.80 && y >= cy + ry * 0.18 && lum > 170 && sat > 32;
-
-      if (isMainHighlight) {
-        hlMainPng.data[i] = r; hlMainPng.data[i + 1] = g; hlMainPng.data[i + 2] = b; hlMainPng.data[i + 3] = Math.round(a * edgeFade);
-        // If highlight overlaps dark pupil center, inpaint dark pupil behind it; otherwise smooth iris tone
-        if (d < 0.36 && y > cy - ry * 0.30 && y < cy + ry * 0.30) {
-          irisPng.data[i] = clamp(Math.round(avgR * 0.22), 0, 255);
-          irisPng.data[i + 1] = clamp(Math.round(avgG * 0.20), 0, 255);
-          irisPng.data[i + 2] = clamp(Math.round(avgB * 0.28), 0, 255);
-        } else {
-          const tY = clamp((y - (cy - ry)) / (2 * ry), 0, 1);
-          const shade = 0.55 + tY * 0.65;
-          irisPng.data[i] = clamp(Math.round(avgR * shade), 0, 255);
-          irisPng.data[i + 1] = clamp(Math.round(avgG * shade), 0, 255);
-          irisPng.data[i + 2] = clamp(Math.round(avgB * shade), 0, 255);
-        }
-        irisPng.data[i + 3] = Math.round(a * edgeFade);
-      } else if (isSubHighlight) {
-        hlSubPng.data[i] = r; hlSubPng.data[i + 1] = g; hlSubPng.data[i + 2] = b; hlSubPng.data[i + 3] = Math.round(a * 0.85 * edgeFade);
-        irisPng.data[i] = clamp(Math.round(r * 0.65 + avgR * 0.35), 0, 255);
-        irisPng.data[i + 1] = clamp(Math.round(g * 0.65 + avgG * 0.35), 0, 255);
-        irisPng.data[i + 2] = clamp(Math.round(b * 0.65 + avgB * 0.35), 0, 255);
-        irisPng.data[i + 3] = Math.round(a * edgeFade);
-      } else {
-        irisPng.data[i] = r; irisPng.data[i + 1] = g; irisPng.data[i + 2] = b; irisPng.data[i + 3] = Math.round(a * edgeFade);
-      }
-    }
-  }
+  // Size iris harmoniously to fill ~96-108% of sclera vertical height (rounded top tucks naturally under upper lash!)
+  const scBox = findBBox(scleraPng, 24);
+  const targetIrisH = Math.max(24, scBox.h * 1.06);
+  const irisScale = clamp(targetIrisH / Math.max(12, mainIris.h), 0.78, 1.22);
+  const irisPng = resampleLayer(
+    irisesHalf,
+    (mainIris.minX + mainIris.maxX) * 0.5,
+    (mainIris.minY + mainIris.maxY) * 0.5,
+    hollowCx,
+    hollowCy + 0.5,
+    irisScale,
+    irisScale,
+    irisMask
+  );
 
   return {
     scleraPng,
     irisPng,
-    hlMainPng,
-    hlSubPng,
     lashesUpperPng,
     lashesLowerPng,
     creasePng,
-    center: [cx / W, cy / H],
-    cx,
-    cy,
-    rx,
-    ry,
+    hasCrease: !findBBox(creasePng, 16).empty,
+    hasLowerLash: !findBBox(lashesLowerPng, 16).empty,
+    center: [hollowCx / W, hollowCy / H],
+    cx: hollowCx,
+    cy: hollowCy,
   };
 }
 
@@ -782,6 +760,9 @@ function processAvatar(av) {
   let hairBangs = loadKeyed('hair_bangs');
   const hairSides = loadKeyed('hair_sides');
   const featuresNeutral = loadKeyed('features_neutral', { keepTinyDots: true });
+  const eyeWhites = loadKeyed('eye_whites');
+  const eyeIrises = loadKeyed('eye_irises');
+  const eyeLashes = loadKeyed('eye_lashes', { keepTinyDots: true });
   const exprAlt = loadKeyed('expr_alt', { keepTinyDots: true });
   const poutStarry = loadKeyed('pout_starry', { keepTinyDots: true });
 
@@ -856,6 +837,9 @@ function processAvatar(av) {
 
   const browR = copyRegion(featuresNeutral, (x, y) => browRIds.has(labels[y * W + x]));
   const browL = copyRegion(featuresNeutral, (x, y) => browLIds.has(labels[y * W + x]));
+  const browRRefBox = findBBox(browR, 16);
+  const browLRefBox = findBBox(browL, 16);
+  const eyeMidX = (mainEyeRComp.cx + mainEyeLComp.cx) * 0.5;
 
   // Center mouth & nose below eyeBottomY
   const centerBelowComps = comps
@@ -863,7 +847,7 @@ function processAvatar(av) {
       (c) =>
         c.id !== mainEyeRComp.id &&
         c.id !== mainEyeLComp.id &&
-        Math.abs(c.cx - MID_X) <= 68 &&
+        Math.abs(c.cx - eyeMidX) <= 68 &&
         c.minY >= eyeBottomY - 8 &&
         c.maxY <= chinY + 18
     )
@@ -872,40 +856,70 @@ function processAvatar(av) {
   const mouthClosedComp = centerBelowComps[centerBelowComps.length - 1];
   const noseCutY = mouthClosedComp ? mouthClosedComp.minY - 5 : Math.round((eyeBottomY + chinY) / 2);
 
+  // Build strict component-based nose mask so inner corners of eyes NEVER bleed into nose.png!
+  const noseMask = new Uint8Array(W * H);
+  const noseCompIds = new Set(
+    comps
+      .filter(
+        (c) =>
+          c.id !== mainEyeRComp.id &&
+          c.id !== mainEyeLComp.id &&
+          c !== mouthClosedComp &&
+          Math.abs(c.cx - eyeMidX) <= 22 &&
+          c.minX >= mainEyeRComp.maxX - 4 &&
+          c.maxX <= mainEyeLComp.minX + 4 &&
+          c.minY >= eyeBottomY - 8 &&
+          c.maxY <= noseCutY &&
+          c.w <= 22 &&
+          c.h <= 26
+      )
+      .map((c) => c.id)
+  );
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (noseCompIds.has(labels[y * W + x])) {
+        // Include 2px anti-aliased fringe around the nose dot only
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= H) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx;
+            if (nx >= 0 && nx < W) {
+              const lid = labels[ny * W + nx];
+              if (lid !== mainEyeRComp.id && lid !== mainEyeLComp.id) {
+                noseMask[ny * W + nx] = 1;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   const nose = copyRegion(
     featuresNeutral,
-    (x, y) => Math.abs(x - MID_X) <= 28 && y >= eyeBottomY - 12 && y <= noseCutY
+    (x, y, r, g, b, a) => {
+      if (!noseMask[y * W + x]) return false;
+      // Despill & warm-tint tiny anime nose shadow dot so it is never olive/greenish
+      const wr = Math.min(255, Math.max(r, 148));
+      const wg = Math.min(g, Math.round(wr * 0.78));
+      const wb = Math.min(b, Math.round(wr * 0.72));
+      return [wr, wg, wb, a];
+    }
   );
   const mouthClosed = copyRegion(
     featuresNeutral,
-    (x, y) => Math.abs(x - MID_X) <= 78 && y > noseCutY && y <= chinY + 20
+    (x, y) => Math.abs(x - eyeMidX) <= 78 && y > noseCutY && y <= chinY + 20
   );
 
-  // Split 7-layer Eye Jelly per eye (with brow exclusion mask!)
-  const eyeRBox = {
-    minX: mainEyeRComp.minX - 5,
-    maxX: Math.min(MID_X - 4, mainEyeRComp.maxX + 5),
-    minY: mainEyeRComp.minY - 6,
-    maxY: mainEyeRComp.maxY + 6,
-    w: mainEyeRComp.w,
-    h: mainEyeRComp.h,
-  };
-  const eyeLBox = {
-    minX: Math.max(MID_X + 4, mainEyeLComp.minX - 5),
-    maxX: mainEyeLComp.maxX + 5,
-    minY: mainEyeLComp.minY - 6,
-    maxY: mainEyeLComp.maxY + 6,
-    w: mainEyeLComp.w,
-    h: mainEyeLComp.h,
-  };
-
-  const eyeR = splitCommercialEye(featuresNeutral, eyeRBox, av.fallbackIrisRgb, browExcludeMask);
-  const eyeL = splitCommercialEye(featuresNeutral, eyeLBox, av.fallbackIrisRgb, browExcludeMask);
+  // Ground-up dedicated NB3 eye extraction (sclera from eye_whites, full intact iris from eye_irises, hollow lashes from eye_lashes!)
+  const eyeR = extractDedicatedEye('R', eyeWhites, eyeIrises, eyeLashes, mainEyeRComp, browRRefBox);
+  const eyeL = extractDedicatedEye('L', eyeWhites, eyeIrises, eyeLashes, mainEyeLComp, browLRefBox);
   const eyeCyAvg = (eyeR.cy + eyeL.cy) / 2;
   const mouthClosedBox = findBBox(mouthClosed, 10);
   const mouthCy = mouthClosedBox.empty ? eyeCyAvg + 60 : mouthClosedBox.y + mouthClosedBox.h / 2;
   const eyeMouthMidY = Math.round((eyeCyAvg + mouthCy) / 2);
-  console.log(`  eyeR=(${eyeR.cx.toFixed(1)},${eyeR.cy.toFixed(1)}) eyeL=(${eyeL.cx.toFixed(1)},${eyeL.cy.toFixed(1)}) mouthY=${mouthCy.toFixed(1)}`);
+  console.log(`  eyeR=(${eyeR.cx.toFixed(1)},${eyeR.cy.toFixed(1)}) eyeL=(${eyeL.cx.toFixed(1)},${eyeL.cy.toFixed(1)}) mouthY=${mouthCy.toFixed(1)} creaseR=${eyeR.hasCrease} lowerR=${eyeR.hasLowerLash}`);
 
   // Closed eyes & open mouth from expr_alt
   const eyeRClosed = copyRegion(exprAlt, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
@@ -1113,18 +1127,14 @@ function processAvatar(av) {
     eye_L_sclera: save(eyeL.scleraPng, 'eye_L_sclera', 6),
     eye_R_iris: save(eyeR.irisPng, 'eye_R_iris', 6),
     eye_L_iris: save(eyeL.irisPng, 'eye_L_iris', 6),
-    eye_R_highlight_sub: save(eyeR.hlSubPng, 'eye_R_highlight_sub', 4),
-    eye_L_highlight_sub: save(eyeL.hlSubPng, 'eye_L_highlight_sub', 4),
-    eye_R_highlight_main: save(eyeR.hlMainPng, 'eye_R_highlight_main', 4),
-    eye_L_highlight_main: save(eyeL.hlMainPng, 'eye_L_highlight_main', 4),
     eye_R_starry: save(starryR, 'eye_R_starry', 6),
     eye_L_starry: save(starryL, 'eye_L_starry', 6),
-    eye_R_lashes_lower: save(eyeR.lashesLowerPng, 'eye_R_lashes_lower', 4),
-    eye_L_lashes_lower: save(eyeL.lashesLowerPng, 'eye_L_lashes_lower', 4),
+    eye_R_lashes_lower: eyeR.hasLowerLash ? save(eyeR.lashesLowerPng, 'eye_R_lashes_lower', 4) : null,
+    eye_L_lashes_lower: eyeL.hasLowerLash ? save(eyeL.lashesLowerPng, 'eye_L_lashes_lower', 4) : null,
     eye_R_lashes_upper: save(eyeR.lashesUpperPng, 'eye_R_lashes_upper', 6),
     eye_L_lashes_upper: save(eyeL.lashesUpperPng, 'eye_L_lashes_upper', 6),
-    eye_R_crease: save(eyeR.creasePng, 'eye_R_crease', 4),
-    eye_L_crease: save(eyeL.creasePng, 'eye_L_crease', 4),
+    eye_R_crease: eyeR.hasCrease ? save(eyeR.creasePng, 'eye_R_crease', 4) : null,
+    eye_L_crease: eyeL.hasCrease ? save(eyeL.creasePng, 'eye_L_crease', 4) : null,
     eye_R_closed: save(eyeRClosed, 'eye_R_closed', 6),
     eye_L_closed: save(eyeLClosed, 'eye_L_closed', 6),
     mouth_cavity: save(openMouth.cavity, 'mouth_cavity', 6),
@@ -1255,23 +1265,19 @@ function processAvatar(av) {
     { id: 'face_base', name: 'Earless Face (4x4 Bezier)', nameZh: '无耳脸部底模', group: 'head', zIndex: 15, pivot: headPivot, meshCols: 14, meshRows: 14, ...saved.face_base },
     { id: 'nose', name: 'Nose (+2.5D Parallax)', nameZh: '鼻尖（高景深视差）', group: 'face', zIndex: 16, pivot: [(noseBox.x + noseBox.w / 2) / W, (noseBox.y + noseBox.h / 2) / H], meshCols: 2, meshRows: 2, ...saved.nose },
 
-    // 7-Layer Commercial Eye Jelly + Starry + Closed
+    // Ground-Up Dedicated NB3 Eye Layers (clean almond sclera, complete intact iris + rim + pupil, hollow lashes!)
     { id: 'eye_R_sclera', name: 'Right Sclera (Mask)', nameZh: '右眼眼白（蒙版）', group: 'face', zIndex: 17, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_sclera },
     { id: 'eye_L_sclera', name: 'Left Sclera (Mask)', nameZh: '左眼眼白（蒙版）', group: 'face', zIndex: 18, pivot: eyeL.center, meshCols: 8, meshRows: 4, ...saved.eye_L_sclera },
     { id: 'eye_R_iris', name: 'Right Iris (Jelly)', nameZh: '右眼虹膜（果冻物理）', group: 'face', zIndex: 19, pivot: eyeR.center, meshCols: 6, meshRows: 6, clipBy: 'eye_R_sclera', ...saved.eye_R_iris },
     { id: 'eye_L_iris', name: 'Left Iris (Jelly)', nameZh: '左眼虹膜（果冻物理）', group: 'face', zIndex: 20, pivot: eyeL.center, meshCols: 6, meshRows: 6, clipBy: 'eye_L_sclera', ...saved.eye_L_iris },
-    { id: 'eye_R_highlight_sub', name: 'Right Sub-Sparkle', nameZh: '右眼次高光', group: 'face', zIndex: 21, pivot: eyeR.center, meshCols: 4, meshRows: 4, clipBy: 'eye_R_sclera', ...saved.eye_R_highlight_sub },
-    { id: 'eye_L_highlight_sub', name: 'Left Sub-Sparkle', nameZh: '左眼次高光', group: 'face', zIndex: 22, pivot: eyeL.center, meshCols: 4, meshRows: 4, clipBy: 'eye_L_sclera', ...saved.eye_L_highlight_sub },
-    { id: 'eye_R_highlight_main', name: 'Right Jelly Highlight', nameZh: '右眼果冻主高光', group: 'face', zIndex: 23, pivot: eyeR.center, meshCols: 4, meshRows: 4, clipBy: 'eye_R_sclera', ...saved.eye_R_highlight_main },
-    { id: 'eye_L_highlight_main', name: 'Left Jelly Highlight', nameZh: '左眼果冻主高光', group: 'face', zIndex: 24, pivot: eyeL.center, meshCols: 4, meshRows: 4, clipBy: 'eye_L_sclera', ...saved.eye_L_highlight_main },
     { id: 'eye_R_starry', name: 'Right Starry Sparkle', nameZh: '右眼星芒', group: 'face', zIndex: 25, pivot: eyeR.center, meshCols: 4, meshRows: 4, clipBy: 'eye_R_sclera', ...saved.eye_R_starry },
     { id: 'eye_L_starry', name: 'Left Starry Sparkle', nameZh: '左眼星芒', group: 'face', zIndex: 26, pivot: eyeL.center, meshCols: 4, meshRows: 4, clipBy: 'eye_L_sclera', ...saved.eye_L_starry },
-    { id: 'eye_R_lashes_lower', name: 'Right Lower Lash', nameZh: '右眼下睫毛', group: 'face', zIndex: 27, pivot: eyeR.center, meshCols: 6, meshRows: 2, ...saved.eye_R_lashes_lower },
-    { id: 'eye_L_lashes_lower', name: 'Left Lower Lash', nameZh: '左眼下睫毛', group: 'face', zIndex: 28, pivot: eyeL.center, meshCols: 6, meshRows: 2, ...saved.eye_L_lashes_lower },
-    { id: 'eye_R_lashes_upper', name: 'Right Upper Lash', nameZh: '右眼上睫毛', group: 'face', zIndex: 29, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_lashes_upper },
-    { id: 'eye_L_lashes_upper', name: 'Left Upper Lash', nameZh: '左眼上睫毛', group: 'face', zIndex: 30, pivot: eyeL.center, meshCols: 8, meshRows: 4, ...saved.eye_L_lashes_upper },
-    { id: 'eye_R_crease', name: 'Right Eyelid Crease', nameZh: '右眼双眼皮褶皱', group: 'face', zIndex: 31, pivot: eyeR.center, meshCols: 6, meshRows: 2, ...saved.eye_R_crease },
-    { id: 'eye_L_crease', name: 'Left Eyelid Crease', nameZh: '左眼双眼皮褶皱', group: 'face', zIndex: 32, pivot: eyeL.center, meshCols: 6, meshRows: 2, ...saved.eye_L_crease },
+    ...(saved.eye_R_lashes_lower ? [{ id: 'eye_R_lashes_lower', name: 'Right Lower Lash', nameZh: '右眼下睫毛', group: 'face', zIndex: 27, pivot: eyeR.center, meshCols: 6, meshRows: 2, ...saved.eye_R_lashes_lower }] : []),
+    ...(saved.eye_L_lashes_lower ? [{ id: 'eye_L_lashes_lower', name: 'Left Lower Lash', nameZh: '左眼下睫毛', group: 'face', zIndex: 28, pivot: eyeL.center, meshCols: 6, meshRows: 2, ...saved.eye_L_lashes_lower }] : []),
+    { id: 'eye_R_lashes_upper', name: 'Right Upper Lash', nameZh: '右眼上睫毛（路径变形）', group: 'face', zIndex: 29, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_lashes_upper },
+    { id: 'eye_L_lashes_upper', name: 'Left Upper Lash', nameZh: '左眼上睫毛（路径变形）', group: 'face', zIndex: 30, pivot: eyeL.center, meshCols: 8, meshRows: 4, ...saved.eye_L_lashes_upper },
+    ...(saved.eye_R_crease ? [{ id: 'eye_R_crease', name: 'Right Eyelid Crease', nameZh: '右眼双眼皮褶皱', group: 'face', zIndex: 31, pivot: eyeR.center, meshCols: 6, meshRows: 2, ...saved.eye_R_crease }] : []),
+    ...(saved.eye_L_crease ? [{ id: 'eye_L_crease', name: 'Left Eyelid Crease', nameZh: '左眼双眼皮褶皱', group: 'face', zIndex: 32, pivot: eyeL.center, meshCols: 6, meshRows: 2, ...saved.eye_L_crease }] : []),
     { id: 'eye_R_closed', name: 'Right Closed Smile', nameZh: '右眼微笑闭眼', group: 'face', zIndex: 33, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_closed },
     { id: 'eye_L_closed', name: 'Left Closed Smile', nameZh: '左眼微笑闭眼', group: 'face', zIndex: 34, pivot: eyeL.center, meshCols: 8, meshRows: 4, ...saved.eye_L_closed },
 

@@ -12,12 +12,12 @@
     0.3177083333333333
   ],
   "eyeLCenter": [
-    0.5534943701417466,
-    0.22987932956104254
+    0.5636111111111111,
+    0.22892361111111115
   ],
   "eyeRCenter": [
-    0.4545707915273133,
-    0.23076052118171683
+    0.4456481481481482,
+    0.22892361111111115
   ],
   "mouthCenter": [
     0.5052083333333334,
@@ -36,7 +36,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/back_hair.png",
+      "src": "./models/goth/parts/back_hair.png?v=20261209v4",
       "bounds": {
         "x": 0,
         "y": 19,
@@ -58,7 +58,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/cape_back.png",
+      "src": "./models/goth/parts/cape_back.png?v=20261209v4",
       "bounds": {
         "x": 36,
         "y": 618,
@@ -80,7 +80,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/arm_R.png",
+      "src": "./models/goth/parts/arm_R.png?v=20261209v4",
       "bounds": {
         "x": 42,
         "y": 358,
@@ -102,7 +102,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/arm_L.png",
+      "src": "./models/goth/parts/arm_L.png?v=20261209v4",
       "bounds": {
         "x": 509,
         "y": 358,
@@ -124,7 +124,7 @@
       ],
       "meshCols": 16,
       "meshRows": 36,
-      "src": "./models/goth/parts/body_inner.png",
+      "src": "./models/goth/parts/body_inner.png?v=20261209v4",
       "bounds": {
         "x": 257,
         "y": 276,
@@ -147,7 +147,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "body_inner",
-      "src": "./models/goth/parts/neck_shadow.png",
+      "src": "./models/goth/parts/neck_shadow.png?v=20261209v4",
       "bounds": {
         "x": 399,
         "y": 341,
@@ -169,7 +169,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/skirt_pleated.png",
+      "src": "./models/goth/parts/skirt_pleated.png?v=20261209v4",
       "bounds": {
         "x": 38,
         "y": 620,
@@ -191,7 +191,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/goth/parts/jacket_torso.png",
+      "src": "./models/goth/parts/jacket_torso.png?v=20261209v4",
       "bounds": {
         "x": 280,
         "y": 332,
@@ -213,7 +213,7 @@
       ],
       "meshCols": 8,
       "meshRows": 10,
-      "src": "./models/goth/parts/headgear_roses.png",
+      "src": "./models/goth/parts/headgear_roses.png?v=20261209v4",
       "bounds": {
         "x": 203,
         "y": 31,
@@ -235,7 +235,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/goth/parts/ear_R.png",
+      "src": "./models/goth/parts/ear_R.png?v=20261209v4",
       "bounds": {
         "x": 309,
         "y": 237,
@@ -257,7 +257,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/goth/parts/ear_L.png",
+      "src": "./models/goth/parts/ear_L.png?v=20261209v4",
       "bounds": {
         "x": 507,
         "y": 237,
@@ -279,7 +279,7 @@
       ],
       "meshCols": 14,
       "meshRows": 14,
-      "src": "./models/goth/parts/face_base.png",
+      "src": "./models/goth/parts/face_base.png?v=20261209v4",
       "bounds": {
         "x": 336,
         "y": 108,
@@ -296,17 +296,17 @@
       "group": "face",
       "zIndex": 16,
       "pivot": [
-        0.5005787037037037,
-        0.24348958333333334
+        0.5063657407407407,
+        0.2482638888888889
       ],
       "meshCols": 2,
       "meshRows": 2,
-      "src": "./models/goth/parts/nose.png",
+      "src": "./models/goth/parts/nose.png?v=20261209v4",
       "bounds": {
-        "x": 400,
-        "y": 265,
-        "w": 65,
-        "h": 31
+        "x": 428,
+        "y": 276,
+        "w": 19,
+        "h": 20
       },
       "visible": true,
       "opacity": 1
@@ -318,17 +318,17 @@
       "group": "face",
       "zIndex": 17,
       "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
+        0.4456481481481482,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_sclera.png",
+      "src": "./models/goth/parts/eye_R_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 345,
-        "y": 244,
-        "w": 77,
-        "h": 42
+        "x": 354,
+        "y": 242,
+        "w": 63,
+        "h": 45
       },
       "visible": true,
       "opacity": 1
@@ -340,17 +340,17 @@
       "group": "face",
       "zIndex": 18,
       "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
+        0.5636111111111111,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_sclera.png",
+      "src": "./models/goth/parts/eye_L_sclera.png?v=20261209v4",
       "bounds": {
-        "x": 449,
-        "y": 247,
-        "w": 66,
-        "h": 40
+        "x": 456,
+        "y": 242,
+        "w": 63,
+        "h": 44
       },
       "visible": true,
       "opacity": 1
@@ -362,18 +362,18 @@
       "group": "face",
       "zIndex": 19,
       "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
+        0.4456481481481482,
+        0.22892361111111115
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_iris.png",
+      "src": "./models/goth/parts/eye_R_iris.png?v=20261209v4",
       "bounds": {
-        "x": 373,
-        "y": 248,
+        "x": 365,
+        "y": 241,
         "w": 41,
-        "h": 39
+        "h": 47
       },
       "visible": true,
       "opacity": 1
@@ -385,110 +385,18 @@
       "group": "face",
       "zIndex": 20,
       "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
+        0.5636111111111111,
+        0.22892361111111115
       ],
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_iris.png",
+      "src": "./models/goth/parts/eye_L_iris.png?v=20261209v4",
       "bounds": {
-        "x": 458,
-        "y": 248,
-        "w": 41,
-        "h": 39
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_sub",
-      "name": "Right Sub-Sparkle",
-      "nameZh": "右眼次高光",
-      "group": "face",
-      "zIndex": 21,
-      "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_highlight_sub.png",
-      "bounds": {
-        "x": 382,
-        "y": 265,
-        "w": 26,
-        "h": 14
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_sub",
-      "name": "Left Sub-Sparkle",
-      "nameZh": "左眼次高光",
-      "group": "face",
-      "zIndex": 22,
-      "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_highlight_sub.png",
-      "bounds": {
-        "x": 466,
-        "y": 264,
-        "w": 24,
-        "h": 18
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_highlight_main",
-      "name": "Right Jelly Highlight",
-      "nameZh": "右眼果冻主高光",
-      "group": "face",
-      "zIndex": 23,
-      "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_highlight_main.png",
-      "bounds": {
-        "x": 378,
-        "y": 252,
-        "w": 22,
-        "h": 24
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_highlight_main",
-      "name": "Left Jelly Highlight",
-      "nameZh": "左眼果冻主高光",
-      "group": "face",
-      "zIndex": 24,
-      "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
-      ],
-      "meshCols": 4,
-      "meshRows": 4,
-      "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_highlight_main.png",
-      "bounds": {
-        "x": 471,
-        "y": 253,
-        "w": 23,
-        "h": 22
+        "x": 468,
+        "y": 242,
+        "w": 39,
+        "h": 45
       },
       "visible": true,
       "opacity": 1
@@ -500,13 +408,13 @@
       "group": "face",
       "zIndex": 25,
       "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
+        0.4456481481481482,
+        0.22892361111111115
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_starry.png",
+      "src": "./models/goth/parts/eye_R_starry.png?v=20261209v4",
       "bounds": {
         "x": 369,
         "y": 235,
@@ -523,13 +431,13 @@
       "group": "face",
       "zIndex": 26,
       "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
+        0.5636111111111111,
+        0.22892361111111115
       ],
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_starry.png",
+      "src": "./models/goth/parts/eye_L_starry.png?v=20261209v4",
       "bounds": {
         "x": 452,
         "y": 234,
@@ -540,67 +448,23 @@
       "opacity": 1
     },
     {
-      "id": "eye_R_lashes_lower",
-      "name": "Right Lower Lash",
-      "nameZh": "右眼下睫毛",
-      "group": "face",
-      "zIndex": 27,
-      "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/goth/parts/eye_R_lashes_lower.png",
-      "bounds": {
-        "x": 370,
-        "y": 271,
-        "w": 43,
-        "h": 13
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_lashes_lower",
-      "name": "Left Lower Lash",
-      "nameZh": "左眼下睫毛",
-      "group": "face",
-      "zIndex": 28,
-      "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/goth/parts/eye_L_lashes_lower.png",
-      "bounds": {
-        "x": 460,
-        "y": 270,
-        "w": 40,
-        "h": 14
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
       "id": "eye_R_lashes_upper",
       "name": "Right Upper Lash",
-      "nameZh": "右眼上睫毛",
+      "nameZh": "右眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 29,
       "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
+        0.4456481481481482,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_lashes_upper.png",
+      "src": "./models/goth/parts/eye_R_lashes_upper.png?v=20261209v4",
       "bounds": {
         "x": 337,
-        "y": 231,
+        "y": 230,
         "w": 85,
-        "h": 50
+        "h": 56
       },
       "visible": true,
       "opacity": 1
@@ -608,65 +472,21 @@
     {
       "id": "eye_L_lashes_upper",
       "name": "Left Upper Lash",
-      "nameZh": "左眼上睫毛",
+      "nameZh": "左眼上睫毛（路径变形）",
       "group": "face",
       "zIndex": 30,
       "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
+        0.5636111111111111,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_lashes_upper.png",
+      "src": "./models/goth/parts/eye_L_lashes_upper.png?v=20261209v4",
       "bounds": {
-        "x": 450,
-        "y": 231,
-        "w": 83,
-        "h": 49
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_R_crease",
-      "name": "Right Eyelid Crease",
-      "nameZh": "右眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 31,
-      "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/goth/parts/eye_R_crease.png",
-      "bounds": {
-        "x": 340,
-        "y": 232,
-        "w": 76,
-        "h": 24
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
-      "id": "eye_L_crease",
-      "name": "Left Eyelid Crease",
-      "nameZh": "左眼双眼皮褶皱",
-      "group": "face",
-      "zIndex": 32,
-      "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
-      ],
-      "meshCols": 6,
-      "meshRows": 2,
-      "src": "./models/goth/parts/eye_L_crease.png",
-      "bounds": {
-        "x": 455,
-        "y": 232,
-        "w": 75,
-        "h": 23
+        "x": 449,
+        "y": 229,
+        "w": 85,
+        "h": 58
       },
       "visible": true,
       "opacity": 1
@@ -678,12 +498,12 @@
       "group": "face",
       "zIndex": 33,
       "pivot": [
-        0.4545707915273133,
-        0.23076052118171683
+        0.4456481481481482,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_closed.png",
+      "src": "./models/goth/parts/eye_R_closed.png?v=20261209v4",
       "bounds": {
         "x": 343,
         "y": 245,
@@ -700,12 +520,12 @@
       "group": "face",
       "zIndex": 34,
       "pivot": [
-        0.5534943701417466,
-        0.22987932956104254
+        0.5636111111111111,
+        0.22892361111111115
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_closed.png",
+      "src": "./models/goth/parts/eye_L_closed.png?v=20261209v4",
       "bounds": {
         "x": 450,
         "y": 245,
@@ -727,7 +547,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/goth/parts/mouth_cavity.png",
+      "src": "./models/goth/parts/mouth_cavity.png?v=20261209v4",
       "bounds": {
         "x": 408,
         "y": 299,
@@ -750,7 +570,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "mouth_cavity",
-      "src": "./models/goth/parts/mouth_tongue.png",
+      "src": "./models/goth/parts/mouth_tongue.png?v=20261209v4",
       "bounds": {
         "x": 410,
         "y": 309,
@@ -773,7 +593,7 @@
       "meshCols": 6,
       "meshRows": 2,
       "clipBy": "mouth_cavity",
-      "src": "./models/goth/parts/mouth_teeth.png",
+      "src": "./models/goth/parts/mouth_teeth.png?v=20261209v4",
       "bounds": {
         "x": 417,
         "y": 303,
@@ -795,7 +615,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/goth/parts/mouth_lip_open.png",
+      "src": "./models/goth/parts/mouth_lip_open.png?v=20261209v4",
       "bounds": {
         "x": 409,
         "y": 299,
@@ -817,7 +637,7 @@
       ],
       "meshCols": 6,
       "meshRows": 6,
-      "src": "./models/goth/parts/mouth_pout.png",
+      "src": "./models/goth/parts/mouth_pout.png?v=20261209v4",
       "bounds": {
         "x": 417,
         "y": 298,
@@ -839,7 +659,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/mouth_closed.png",
+      "src": "./models/goth/parts/mouth_closed.png?v=20261209v4",
       "bounds": {
         "x": 415,
         "y": 305,
@@ -861,7 +681,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/goth/parts/brow_R.png",
+      "src": "./models/goth/parts/brow_R.png?v=20261209v4",
       "bounds": {
         "x": 356,
         "y": 202,
@@ -883,7 +703,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/goth/parts/brow_L.png",
+      "src": "./models/goth/parts/brow_L.png?v=20261209v4",
       "bounds": {
         "x": 452,
         "y": 203,
@@ -905,7 +725,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/hair_side_R.png",
+      "src": "./models/goth/parts/hair_side_R.png?v=20261209v4",
       "bounds": {
         "x": 299,
         "y": 114,
@@ -927,7 +747,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/hair_side_L.png",
+      "src": "./models/goth/parts/hair_side_L.png?v=20261209v4",
       "bounds": {
         "x": 473,
         "y": 115,
@@ -949,7 +769,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/goth/parts/hair_bangs.png",
+      "src": "./models/goth/parts/hair_bangs.png?v=20261209v4",
       "bounds": {
         "x": 282,
         "y": 70,
@@ -971,7 +791,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/goth/parts/headgear_crown.png",
+      "src": "./models/goth/parts/headgear_crown.png?v=20261209v4",
       "bounds": {
         "x": 357,
         "y": 20,
