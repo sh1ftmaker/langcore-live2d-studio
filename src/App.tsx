@@ -494,11 +494,28 @@ export function App() {
         working.ParamArmR = Math.sin(t * 1.15 + 0.6) * 0.2;
         working.ParamEyeBallX = Math.sin(t * 1.35) * 0.7;
         working.ParamEyeBallY = Math.sin(t * 0.85) * 0.32;
-        const talkGate = Math.max(0, Math.sin(t * 0.85));
-        const syllable = Math.max(0, Math.sin(t * 5.2) * 0.5 + 0.5) * talkGate;
-        working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, syllable * 0.68);
-        working.ParamMouthFunnel = Math.max(working.ParamMouthFunnel, Math.max(0, Math.cos(t * 2.1)) * 0.4 * talkGate);
-        working.ParamMouthForm = lerp(working.ParamMouthForm, 0.35 + Math.sin(t * 1.7) * 0.5, talkGate * 0.6);
+        // Expressive multi-syllable conversational talking cadence (cycles A / I / U / E / O / M-B-P / smirk!)
+        const phrasePhase = t * 0.72;
+        const talkGate = Math.max(0, Math.min(1, (Math.sin(phrasePhase) + 0.25) * 1.4));
+        const sylWave = Math.sin(t * 6.4) * 0.55 + Math.sin(t * 10.3 + 0.7) * 0.45;
+        const syllable = Math.max(0, sylWave) * talkGate;
+        const vowelCycle = (t * 1.35) % 5;
+        const oWeight = Math.max(0, 1 - Math.abs(vowelCycle - 3.6) * 1.4) * talkGate;
+        const uWeight = Math.max(0, 1 - Math.abs(vowelCycle - 2.3) * 1.6) * talkGate;
+        const iWeight = Math.max(0, 1 - Math.abs(vowelCycle - 1.1) * 1.5) * talkGate;
+        const mbpClosure = talkGate > 0.2 && sylWave < -0.35 ? Math.min(1, (-sylWave - 0.35) * 2.1) : 0;
+
+        working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, syllable * 0.78 * (1 - mbpClosure * 0.9));
+        working.ParamMouthFunnel = Math.max(working.ParamMouthFunnel, oWeight * 0.82);
+        working.ParamMouthPucker = Math.max(working.ParamMouthPucker, uWeight * 0.76);
+        working.ParamMouthShrug = Math.max(working.ParamMouthShrug, (iWeight * 0.52 + syllable * 0.16));
+        working.ParamMouthPress = Math.max(working.ParamMouthPress, mbpClosure * 0.72);
+        working.ParamMouthForm = lerp(
+          working.ParamMouthForm,
+          0.22 + iWeight * 0.65 - uWeight * 0.42 + Math.sin(t * 0.55) * 0.35,
+          talkGate * 0.72
+        );
+        working.ParamMouthSmileAsym = Math.sin(t * 0.88) * 0.28 * talkGate;
       }
 
       let latestTelemetry: TrackingTelemetry | null = null;
@@ -524,9 +541,16 @@ export function App() {
       }
 
       if (audioActiveRef.current) {
-        const lip = audioRef.current.getMouthOpen();
-        if (lip > 0.03) {
-          working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, lip);
+        const lip = audioRef.current.getLipSyncFrame();
+        if (lip.active) {
+          working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, lip.open);
+          working.ParamMouthFunnel = Math.max(working.ParamMouthFunnel, lip.funnel);
+          working.ParamMouthPucker = Math.max(working.ParamMouthPucker, lip.pucker);
+          working.ParamMouthShrug = Math.max(working.ParamMouthShrug, lip.shrug);
+          working.ParamMouthPress = Math.max(working.ParamMouthPress, lip.press);
+          // Blend formant mouth form gently when webcam isn't already actively driving a strong smile/frown
+          const blendW = mode === 'webcam' ? 0.35 : 0.78;
+          working.ParamMouthForm = lerp(working.ParamMouthForm, lip.form, blendW);
         }
       }
 

@@ -173,6 +173,8 @@ export class Live2DWebGLRenderer {
 
   private warpDx = new Float32Array(16);
   private warpDy = new Float32Array(16);
+  private mouthWarpDx = new Float32Array(16);
+  private mouthWarpDy = new Float32Array(16);
 
   private uCanvasSize: WebGLUniformLocation | null = null;
   private uViewportSize: WebGLUniformLocation | null = null;
@@ -413,12 +415,17 @@ export class Live2DWebGLRenderer {
     const smileL = Math.max(0, Math.min(1, p.ParamEyeLSmile));
     const smileR = Math.max(0, Math.min(1, p.ParamEyeRSmile));
     const starry = Math.max(0, Math.min(1, p.ParamEyeStarry));
-    const mouthOpen = Math.max(0, Math.min(1, p.ParamMouthOpenY));
+    const mouthOpenRaw = Math.max(0, Math.min(1, p.ParamMouthOpenY));
     const mouthForm = Math.max(-1, Math.min(1, p.ParamMouthForm));
     const mouthFunnel = Math.max(0, Math.min(1, p.ParamMouthFunnel));
     const mouthPucker = Math.max(0, Math.min(1, p.ParamMouthPucker));
+    const mouthShrug = Math.max(0, Math.min(1, p.ParamMouthShrug ?? 0));
+    const mouthPress = Math.max(0, Math.min(1, p.ParamMouthPress ?? 0));
+    const mouthSmileAsym = Math.max(-1, Math.min(1, p.ParamMouthSmileAsym ?? 0));
     const mouthX = Math.max(-1, Math.min(1, p.ParamMouthX));
     const cheekPuff = Math.max(0, Math.min(1, p.ParamCheekPuff));
+    // Bilabial press (M/B/P/F/V) cleanly attenuates subtle accidental opening
+    const mouthOpen = Math.max(0, Math.min(1, mouthOpenRaw * (1 - mouthPress * 0.72)));
 
     const closedFactorL = Math.max(
       openL < 0.22 ? (0.22 - openL) / 0.12 : 0,
@@ -459,18 +466,18 @@ export class Live2DWebGLRenderer {
     if (id === 'eye_L_crease') opacity *= Math.max(0.28, 1 - closedFactorL * 0.7);
     if (id === 'eye_R_crease') opacity *= Math.max(0.28, 1 - closedFactorR * 0.7);
 
-    // Commercial 3-Mode Mouth Crossfade:
-    // 1. mouth_closed (when mouthOpen near 0)
-    // 2. mouth_pout (NB3 hand-drawn cute rounded O/U mouth when pucker or funnel dominates!)
-    // 3. mouth_cavity + tongue + teeth + lip_open (5-layer Stencil A/I/E open smile!)
+    // Commercial VBridger 3-Mode Expressive Talking Mouth Crossfade:
+    // 1. mouth_closed (expressive closed smile / neutral / frown / smirk / M-B-P press / pucker)
+    // 2. mouth_pout (rounded O/U mouth when pucker or funnel strongly dominates)
+    // 3. mouth_cavity + tongue + teeth + lip_open (4x4 Bezier multi-viseme talking mouth: A/I/E/O/U + Frown-Talk + Shrug!)
     const poutBlend = Math.max(
       0,
-      Math.min(1, Math.max((mouthPucker - 0.30) * 2.2, (mouthFunnel - 0.42) * 2.1))
+      Math.min(1, Math.max((mouthPucker - 0.36) * 2.4, (mouthFunnel - 0.50) * 2.3))
     );
-    // Clean deadzone at mouthOpen <= 0.06 so closed mouth NEVER leaks a phantom open-mouth smudge
-    const openAlpha = Math.max(0, Math.min(1, (mouthOpen - 0.06) * 6.5));
+    // Clean deadzone at mouthOpen <= 0.055 so closed lips NEVER leak a phantom open-mouth smudge
+    const openAlpha = Math.max(0, Math.min(1, (mouthOpen - 0.055) * 8.0));
 
-    if (id === 'mouth_closed') opacity *= Math.max(0, Math.min(1, 1 - (mouthOpen - 0.04) * 7.0));
+    if (id === 'mouth_closed') opacity *= Math.max(0, Math.min(1, 1 - (mouthOpen - 0.045) * 8.5));
     if (id === 'mouth_pout') opacity *= openAlpha * poutBlend;
     if (
       id === 'mouth_cavity' ||
@@ -481,7 +488,11 @@ export class Live2DWebGLRenderer {
       opacity *= openAlpha * (1 - poutBlend * 0.96);
     }
     if (id === 'mouth_teeth') {
-      opacity *= Math.max(0.18, 1 - mouthPucker * 0.65 - mouthFunnel * 0.35);
+      const teethShow = Math.max(
+        0.15,
+        Math.min(1, 0.72 + Math.max(0, mouthForm) * 0.32 + mouthShrug * 0.48 - mouthPucker * 0.65 - mouthFunnel * 0.38)
+      );
+      opacity *= teethShow;
     }
 
     if (id === 'cat_ear_L' || id === 'cat_ear_R') {
@@ -564,23 +575,27 @@ export class Live2DWebGLRenderer {
     if (id === 'face_base') {
       this.warpDx.fill(0);
       this.warpDy.fill(0);
-      const puffX = cheekPuff * 12.0;
-      const jawDrop = mouthOpen * 5.8;
+      const smileCheek = Math.max(0, mouthForm);
+      const puckerPull = mouthPucker * 4.5 + mouthFunnel * 2.5;
+      const puffX = cheekPuff * 12.0 + smileCheek * 3.4 - puckerPull;
+      const jawDrop = mouthOpen * 7.8 + mouthFunnel * 2.0 - mouthPress * 1.4;
       const turnCheek = ax * 6.2;
-      // Row 2 (mid-cheeks)
+      // Row 2 (mid-cheeks: widen & lift softly on smiles, pull subtly inward on O/U!)
       this.warpDx[8] = -puffX + turnCheek * 0.65;
       this.warpDx[9] = -puffX * 0.3 + turnCheek;
       this.warpDx[10] = puffX * 0.3 + turnCheek;
       this.warpDx[11] = puffX + turnCheek * 0.65;
-      this.warpDy[8] = cheekPuff * 2.5;
-      this.warpDy[11] = cheekPuff * 2.5;
-      // Row 3 (chin tip anchored tightly near neck pivot so chin never slides off throat!)
-      this.warpDx[12] = -puffX * 0.4 + turnCheek * 0.22;
-      this.warpDx[13] = turnCheek * 0.18;
-      this.warpDx[14] = turnCheek * 0.18;
-      this.warpDx[15] = puffX * 0.4 + turnCheek * 0.22;
+      this.warpDy[8] = cheekPuff * 2.5 - smileCheek * 3.0;
+      this.warpDy[11] = cheekPuff * 2.5 - smileCheek * 3.0;
+      // Row 3 (chin tip drops expressively with speech while staying seated cleanly over neck!)
+      this.warpDx[12] = -puffX * 0.38 + turnCheek * 0.22;
+      this.warpDx[13] = turnCheek * 0.18 + mouthX * 2.2;
+      this.warpDx[14] = turnCheek * 0.18 + mouthX * 2.2;
+      this.warpDx[15] = puffX * 0.38 + turnCheek * 0.22;
+      this.warpDy[12] = jawDrop * 0.38;
       this.warpDy[13] = jawDrop;
       this.warpDy[14] = jawDrop;
+      this.warpDy[15] = jawDrop * 0.38;
     } else if (id === 'back_hair') {
       this.warpDx.fill(0);
       this.warpDy.fill(0);
@@ -614,11 +629,100 @@ export class Live2DWebGLRenderer {
       }
     }
 
-    const mouthScaleX =
-      0.86 + mouthForm * 0.28 - mouthFunnel * 0.32 - mouthPucker * 0.38;
-    const mouthScaleY =
-      0.24 + mouthOpen * 0.92 + mouthFunnel * 0.24 - mouthPucker * 0.16;
-    const mouthShiftX = mouthX * 7.5;
+    // Precompute Unified VBridger 4x4 Cubic Bezier Open-Mouth Deformer!
+    // Shared identically across mouth_cavity (mask), mouth_lip_open, mouth_teeth, and mouth_tongue
+    // so every open syllable (neutral talk, wide I/E, open A, rounded O/U, inverted frown-talk, smirk) stays 100% locked!
+    const isOpenMouthPart =
+      id === 'mouth_cavity' ||
+      id === 'mouth_lip_open' ||
+      id === 'mouth_teeth' ||
+      id === 'mouth_tongue';
+    const cavBounds = this.partMap.get('mouth_cavity')?.meta.bounds ?? b;
+    const mouthAnchorCx = cavBounds.x + cavBounds.w * 0.5;
+    const mouthAnchorTopY = cavBounds.y + cavBounds.h * 0.22;
+    const mouthW = Math.max(20, cavBounds.w);
+    const mouthH = Math.max(16, cavBounds.h);
+
+    const smileAmt = Math.max(0, mouthForm);
+    const frownAmt = Math.max(0, -mouthForm);
+    const roundAmt = Math.min(1, mouthFunnel * 0.85 + mouthPucker * 0.95);
+    const openWeight = Math.min(1, mouthOpen * 1.35);
+
+    // Compact natural conversational width at neutral (0.76), widens cleanly for I/E/smile (up to 1.12), narrows for O/U (down to 0.38)
+    const mouthScaleX = Math.max(
+      0.38,
+      0.76 + smileAmt * 0.36 - frownAmt * 0.06 - mouthFunnel * 0.26 - mouthPucker * 0.36
+    );
+    const mouthScaleY = Math.max(
+      0.16,
+      0.16 + Math.pow(mouthOpen, 0.86) * 0.92 + mouthFunnel * 0.18 + mouthShrug * 0.12 - mouthPucker * 0.14
+    );
+    const mouthShiftX = mouthX * 9.0;
+
+    if (isOpenMouthPart) {
+      this.mouthWarpDx.fill(0);
+      this.mouthWarpDy.fill(0);
+
+      const cornerSmileY = -smileAmt * mouthH * 0.20;
+      const cornerFrownY = frownAmt * mouthH * 0.29; // Dramatic anime frown/serious corner drop!
+      const cornerRoundY = roundAmt * mouthH * 0.10;
+      const asymY = mouthSmileAsym * mouthH * 0.19; // +lifts viewer-right (c=3), lowers viewer-left (c=0)
+
+      const cornerOutX = smileAmt * mouthW * 0.06 - roundAmt * mouthW * 0.13;
+      const upperCenterArchY =
+        smileAmt * mouthH * 0.03 -
+        frownAmt * mouthH * 0.23 - // Arches upper lip UP in center for sad/angry/serious talking!
+        mouthShrug * mouthH * 0.17 - // Upper lip shrug reveals crisp upper teeth (I/E/F/V/S)!
+        roundAmt * mouthH * 0.08;
+
+      const lowerFlareX = frownAmt * openWeight * mouthW * 0.14 - smileAmt * mouthW * 0.05 - roundAmt * mouthW * 0.08;
+      const lowerCenterLiftY =
+        -frownAmt * (1 - openWeight * 0.45) * mouthH * 0.15 +
+        smileAmt * openWeight * mouthH * 0.05 +
+        roundAmt * mouthH * 0.05;
+
+      // Row 0: Upper Lip Contour
+      this.mouthWarpDx[0] = -cornerOutX;
+      this.mouthWarpDx[3] = cornerOutX;
+      this.mouthWarpDy[0] = cornerSmileY + cornerFrownY + cornerRoundY + asymY;
+      this.mouthWarpDy[1] = upperCenterArchY + asymY * 0.15;
+      this.mouthWarpDy[2] = upperCenterArchY - asymY * 0.15;
+      this.mouthWarpDy[3] = cornerSmileY + cornerFrownY + cornerRoundY - asymY;
+
+      // Row 1: Upper-Mid Cavity
+      this.mouthWarpDx[4] = -cornerOutX * 0.5 + lowerFlareX * 0.25;
+      this.mouthWarpDx[7] = cornerOutX * 0.5 - lowerFlareX * 0.25;
+      this.mouthWarpDy[4] = (cornerSmileY + cornerFrownY) * 0.65 + asymY * 0.72;
+      this.mouthWarpDy[5] = upperCenterArchY * 0.48;
+      this.mouthWarpDy[6] = upperCenterArchY * 0.48;
+      this.mouthWarpDy[7] = (cornerSmileY + cornerFrownY) * 0.65 - asymY * 0.72;
+
+      // Row 2: Lower-Mid Cavity (widens into inverted trapezoid on open frown/shout!)
+      this.mouthWarpDx[8] = -lowerFlareX * 0.85;
+      this.mouthWarpDx[11] = lowerFlareX * 0.85;
+      this.mouthWarpDy[8] = cornerFrownY * 0.35 + asymY * 0.32;
+      this.mouthWarpDy[9] = lowerCenterLiftY * 0.55;
+      this.mouthWarpDy[10] = lowerCenterLiftY * 0.55;
+      this.mouthWarpDy[11] = cornerFrownY * 0.35 - asymY * 0.32;
+
+      // Row 3: Lower Lip / Jaw Edge
+      this.mouthWarpDx[12] = -lowerFlareX;
+      this.mouthWarpDx[15] = lowerFlareX;
+      this.mouthWarpDy[12] = frownAmt * openWeight * mouthH * 0.08 + asymY * 0.15;
+      this.mouthWarpDy[13] = lowerCenterLiftY;
+      this.mouthWarpDy[14] = lowerCenterLiftY;
+      this.mouthWarpDy[15] = frownAmt * openWeight * mouthH * 0.08 - asymY * 0.15;
+    }
+
+    const evalOpenMouthPoint = (xIn: number, yIn: number): [number, number] => {
+      const mu = Math.max(0, Math.min(1, (xIn - cavBounds.x) / mouthW));
+      const mv = Math.max(0, Math.min(1, (yIn - cavBounds.y) / mouthH));
+      const [wdx, wdy] = evalCubicWarpDelta(mu, mv, this.mouthWarpDx, this.mouthWarpDy);
+      let mx = mouthAnchorCx + (xIn - mouthAnchorCx) * mouthScaleX + wdx + mouthShiftX;
+      let my = mouthAnchorTopY + (yIn - mouthAnchorTopY) * mouthScaleY + wdy;
+      my -= mouthX * (mu - 0.5) * 4.2;
+      return [mx, my];
+    };
 
     for (let i = 0; i < base.length; i += 2) {
       const bx0 = base[i];
@@ -949,44 +1053,51 @@ export class Live2DWebGLRenderer {
         [x, y] = applyHeadTransform(x, y, 0.76, 0.74, 0.05);
       } else if (id === 'mouth_closed') {
         const cx = b.x + b.w * 0.5;
-        const cornerCurve = evalBezierPath1D(u, 1.0, -0.15, -0.15, 1.0);
-        const widthFactor = Math.max(0.45, 0.92 + mouthForm * 0.22 - mouthPucker * 0.36);
+        const cy = b.y + b.h * 0.5;
+        const cornerCurve = evalBezierPath1D(u, 1.0, -0.22, -0.22, 1.0);
+        const centerArch = evalBezierPath1D(u, 0.0, 1.0, 1.0, 0.0);
+        const widthFactor = Math.max(
+          0.44,
+          0.90 + smileAmt * 0.26 - frownAmt * 0.08 - mouthPucker * 0.40 - mouthFunnel * 0.18 + mouthPress * 0.07
+        );
+        const pressSquishY = 1 - mouthPress * 0.42;
 
         x = cx + (x - cx) * widthFactor + mouthShiftX;
-        y -= mouthForm * 5.0 * cornerCurve;
-        y -= mouthX * (u - 0.5) * 6.0;
+        y = cy + (y - cy) * pressSquishY;
+        // Pronounced Smile (U) <-> Neutral <-> Frown (arch) curve
+        y -= mouthForm * 8.2 * cornerCurve;
+        y += mouthForm * 1.8 * centerArch;
+        // Independent left/right smirk asymmetry (lifts viewer-right corner when +asym)
+        y -= mouthSmileAsym * (u - 0.5) * 12.5;
+        // Cute central lip bow on pucker or lip shrug
+        y -= (mouthPucker * 2.6 + mouthShrug * 3.8) * centerArch;
+        y -= mouthX * (u - 0.5) * 5.2;
 
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_pout') {
         const cx = b.x + b.w * 0.5;
         const cy = b.y + b.h * 0.5;
-        const poutScaleX = 0.72 + mouthFunnel * 0.40 - mouthPucker * 0.20;
-        const poutScaleY = 0.52 + mouthOpen * 0.68 + mouthFunnel * 0.16 - mouthPucker * 0.14;
+        const poutScaleX = Math.max(0.46, 0.68 + mouthFunnel * 0.42 - mouthPucker * 0.22 + smileAmt * 0.12);
+        const poutScaleY = Math.max(0.36, 0.44 + mouthOpen * 0.72 + mouthFunnel * 0.22 - mouthPucker * 0.16);
+        const cornerCurve = evalBezierPath1D(u, 1.0, 0.0, 0.0, 1.0);
         x = cx + (x - cx) * poutScaleX + mouthShiftX * 0.85;
-        y = cy + (y - cy) * poutScaleY;
+        y = cy + (y - cy) * poutScaleY - mouthForm * 3.2 * cornerCurve - mouthShrug * 2.0 * (1 - v);
+        y -= mouthSmileAsym * (u - 0.5) * 5.5;
         [x, y] = applyHeadTransform(x, y, 0.77, 0.71, 0.05);
       } else if (id === 'mouth_cavity' || id === 'mouth_lip_open') {
-        const cx = b.x + b.w * 0.5;
-        const topY = b.y + b.h * 0.24;
-        const cornerLift = evalBezierPath1D(u, 1.0, 0.0, 0.0, 1.0) * (1 - v * 0.65);
-        x = cx + (x - cx) * Math.max(0.42, mouthScaleX) + mouthShiftX;
-        y = topY + (y - topY) * mouthScaleY - mouthForm * 4.2 * cornerLift;
-        y -= mouthX * (u - 0.5) * 4.8;
-
+        [x, y] = evalOpenMouthPoint(x, y);
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_teeth') {
-        const cx = b.x + b.w * 0.5;
-        const topY = b.y + b.h * 0.22;
-        x = cx + (x - cx) * Math.max(0.55, mouthScaleX * 0.92) + mouthShiftX * 0.85;
-        y = topY + (y - topY) * (0.55 + mouthOpen * 0.45) - mouthForm * 1.5;
-
+        // Locked 1:1 to shared 4x4 Bezier upper-lip contour so teeth never poke outside cavity!
+        const [mx, my] = evalOpenMouthPoint(x, y);
+        x = mx;
+        y = my - mouthShrug * 1.2 + frownAmt * 0.8;
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_tongue') {
-        const cx = b.x + b.w * 0.5;
-        const topY = b.y + b.h * 0.15;
-        x = cx + (x - cx) * Math.max(0.5, mouthScaleX * 0.95) + mouthShiftX * 0.8;
-        y = topY + (y - topY) * (0.38 + mouthOpen * 0.8) + mouthOpen * 3.2 + mouthPucker * 2.2;
-
+        // Locked 1:1 to shared 4x4 Bezier cavity with lively speech articulation inside stencil mask!
+        const [mx, my] = evalOpenMouthPoint(x, y);
+        x = mx;
+        y = my + mouthOpen * 2.4 + mouthPucker * 2.0 - mouthShrug * 1.6;
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'hair_side_R' || id === 'hair_side_L') {
         const isLeft = id === 'hair_side_L';

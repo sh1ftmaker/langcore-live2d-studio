@@ -287,7 +287,7 @@ function findBBox(png, alphaThreshold = 8) {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, empty: false };
 }
 
-const ASSET_VERSION = '20261209v5';
+const ASSET_VERSION = '20261209v6';
 
 function cropAndSave(png, outPartsDir, relPrefix, outName, pad = 8) {
   const rawBox = findBBox(png, 8);
@@ -537,64 +537,230 @@ function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, ref
   };
 }
 
+function despillWarmLipInk(r, g, b) {
+  // Neutralize any green-screen olive tint on dark anime lip ink & tongue rims
+  if (g > r * 0.86 && r < 145) {
+    const nr = Math.max(r, Math.round((r + g) * 0.42));
+    const ng = Math.min(g, Math.round(nr * 0.72 + 4));
+    const nb = Math.min(b, Math.round(nr * 0.78 + 8));
+    return [nr, ng, nb];
+  }
+  if (g > r + 4 && r < 185) {
+    return [r, Math.round(r * 0.82), b];
+  }
+  return [r, g, b];
+}
+
 /**
- * Commercial 4-Layer Open Mouth Splitter (cavity mask, upper teeth/fangs, tongue, lip outline)
+ * Commercial 4-Layer Open Mouth Splitter (clean perimeter lip outline, full palate cavity mask,
+ * crisp upper teeth/fangs, despilled rosy tongue — zero maroon blob in lip_open, zero olive rim!)
  */
-function splitCommercialOpenMouth(exprAltPng, mouthYMin) {
+function splitCommercialOpenMouth(exprAltPng, mouthAnchorX, mouthYMin, chinY) {
   const cavity = createEmpty(W, H);
   const teeth = createEmpty(W, H);
   const tongue = createEmpty(W, H);
   const lipOpen = createEmpty(W, H);
 
-  // Find actual mouth bbox below mouthYMin
-  let mMinX = W, mMaxX = 0, mMinY = H, mMaxY = 0;
-  for (let y = mouthYMin; y < H; y++) {
-    for (let x = MID_X - 95; x <= MID_X + 95; x++) {
-      const a = exprAltPng.data[(y * W + x) * 4 + 3];
-      if (a > 24) {
-        if (x < mMinX) mMinX = x;
-        if (x > mMaxX) mMaxX = x;
-        if (y < mMinY) mMinY = y;
-        if (y > mMaxY) mMaxY = y;
+  // Isolate ONLY the open-mouth component(s) near mouthAnchorX below mouthYMin
+  const { comps, labels } = findComponentsWithLabels(exprAltPng, 20);
+  const mouthComps = comps.filter(
+    (c) =>
+      Math.abs(c.cx - mouthAnchorX) <= 72 &&
+      c.minY >= mouthYMin + 4 &&
+      c.maxY <= chinY + 32 &&
+      c.count >= 45
+  );
+  if (mouthComps.length === 0) return { cavity, teeth, tongue, lipOpen };
+
+  mouthComps.sort((a, b) => b.count - a.count);
+  const mainComp = mouthComps[0];
+  const keepIds = new Set(
+    mouthComps
+      .filter(
+        (c) =>
+          c.id === mainComp.id ||
+          (c.minX >= mainComp.minX - 10 &&
+            c.maxX <= mainComp.maxX + 10 &&
+            c.minY >= mainComp.minY - 8 &&
+            c.maxY <= mainComp.maxY + 8)
+      )
+      .map((c) => c.id)
+  );
+
+  // Build binary silhouette mask for accurate border-distance outline detection
+  const mMinX = Math.max(2, mainComp.minX - 2);
+  const mMaxX = Math.min(W - 3, mainComp.maxX + 2);
+  const mMinY = Math.max(2, mainComp.minY - 2);
+  const mMaxY = Math.min(H - 3, mainComp.maxY + 2);
+  const mH = Math.max(1, mMaxY - mMinY);
+
+  const mask = new Uint8Array(W * H);
+  for (let y = mMinY; y <= mMaxY; y++) {
+    for (let x = mMinX; x <= mMaxX; x++) {
+      const idx = y * W + x;
+      if (keepIds.has(labels[idx]) && exprAltPng.data[idx * 4 + 3] >= 22) {
+        mask[idx] = 1;
       }
     }
   }
-  if (mMaxX <= mMinX) return { cavity, teeth, tongue, lipOpen };
-  const mH = Math.max(1, mMaxY - mMinY);
+
+  // Distance to exterior (0 = outside, 1..4 = boundary ring thickness)
+  const isNearExterior = (x, y, rad) => {
+    for (let dy = -rad; dy <= rad; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= H) return true;
+      for (let dx = -rad; dx <= rad; dx++) {
+        if (dx * dx + dy * dy > rad * rad) continue;
+        const nx = x + dx;
+        if (nx < 0 || nx >= W || !mask[ny * W + nx]) return true;
+      }
+    }
+    return false;
+  };
 
   for (let y = mMinY; y <= mMaxY; y++) {
     for (let x = mMinX; x <= mMaxX; x++) {
-      const i = (y * W + x) * 4;
+      const pIdx = y * W + x;
+      if (!mask[pIdx]) continue;
+      const i = pIdx * 4;
       const r = exprAltPng.data[i];
       const g = exprAltPng.data[i + 1];
       const b = exprAltPng.data[i + 2];
       const a = exprAltPng.data[i + 3];
-      if (a < 20) continue;
 
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
       const sat = Math.max(r, g, b) - Math.min(r, g, b);
       const relY = (y - mMinY) / mH;
+      const nearEdge3 = isNearExterior(x, y, 3);
+      const nearEdge2 = isNearExterior(x, y, 2);
 
-      const isOutline = lum < 105 || (relY < 0.18 && lum < 138);
-      const isTeeth = !isOutline && lum > 198 && sat < 45 && relY <= 0.45;
-      const isTongue = !isOutline && !isTeeth && relY >= 0.34 && ((r > 168 && g > 85) || (lum > 150 && relY >= 0.50));
+      // True anime lip outline: ONLY dark rim pixels along the silhouette boundary (never dark maroon upper cavity!)
+      const isDarkRedInterior = r > 96 && r - g > 38 && !nearEdge2;
+      const isOutline =
+        !isDarkRedInterior &&
+        ((nearEdge3 && (lum < 122 || (relY < 0.22 && lum < 148))) ||
+          (nearEdge2 && lum < 155 && sat < 65) ||
+          (lum < 58 && r - g < 32));
+
+      const isTeeth = !isOutline && lum > 192 && sat < 52 && relY <= 0.48;
+      const isTongue =
+        !isOutline &&
+        !isTeeth &&
+        relY >= 0.32 &&
+        ((r > 170 && g > 84 && r - g < 115) || (lum > 148 && relY >= 0.48 && r > 140));
+
+      // Solid warm crimson palate base inside cavity so stencil mask is 100% leak-free
+      const palateR = Math.round(138 - relY * 14);
+      const palateG = Math.round(44 - relY * 6);
+      const palateB = Math.round(64 - relY * 6);
 
       if (isOutline) {
-        lipOpen.data[i] = r; lipOpen.data[i + 1] = g; lipOpen.data[i + 2] = b; lipOpen.data[i + 3] = a;
-        cavity.data[i] = 135; cavity.data[i + 1] = 48; cavity.data[i + 2] = 66; cavity.data[i + 3] = Math.round(a * 0.9);
+        const [lr, lg, lb] = despillWarmLipInk(r, g, b);
+        lipOpen.data[i] = lr;
+        lipOpen.data[i + 1] = lg;
+        lipOpen.data[i + 2] = lb;
+        lipOpen.data[i + 3] = a;
+        // Inset cavity mask slightly under outer rim so cavity fill never bleeds past outline
+        const cavA = nearEdge2 ? Math.round(a * 0.55) : Math.round(a * 0.92);
+        cavity.data[i] = palateR;
+        cavity.data[i + 1] = palateG;
+        cavity.data[i + 2] = palateB;
+        cavity.data[i + 3] = cavA;
       } else {
-        cavity.data[i] = 148; cavity.data[i + 1] = 52; cavity.data[i + 2] = 72; cavity.data[i + 3] = a;
+        cavity.data[i] = palateR;
+        cavity.data[i + 1] = palateG;
+        cavity.data[i + 2] = palateB;
+        cavity.data[i + 3] = a;
+
         if (isTeeth) {
-          teeth.data[i] = Math.min(255, r + 5); teeth.data[i + 1] = Math.min(255, g + 5); teeth.data[i + 2] = Math.min(255, b + 6); teeth.data[i + 3] = a;
+          teeth.data[i] = Math.min(255, r + 6);
+          teeth.data[i + 1] = Math.min(255, g + 6);
+          teeth.data[i + 2] = Math.min(255, b + 8);
+          teeth.data[i + 3] = a;
         } else if (isTongue) {
-          tongue.data[i] = r; tongue.data[i + 1] = g; tongue.data[i + 2] = b; tongue.data[i + 3] = a;
+          const [tr, tg, tb] = despillWarmLipInk(r, g, b);
+          tongue.data[i] = Math.min(255, Math.max(tr, 185));
+          tongue.data[i + 1] = Math.min(tg, Math.round(Math.max(tr, 185) * 0.68));
+          tongue.data[i + 2] = Math.min(tb, Math.round(Math.max(tr, 185) * 0.72));
+          tongue.data[i + 3] = a;
         } else {
-          cavity.data[i] = r; cavity.data[i + 1] = g; cavity.data[i + 2] = b; cavity.data[i + 3] = a;
+          // Despill dark interior cavity pixels cleanly
+          const cr = Math.max(r, palateR - 18);
+          const cg = Math.min(g, Math.round(cr * 0.44));
+          const cb = Math.min(b, Math.round(cr * 0.54));
+          cavity.data[i] = cr;
+          cavity.data[i + 1] = cg;
+          cavity.data[i + 2] = cb;
+          cavity.data[i + 3] = a;
         }
       }
     }
   }
+
+  // Horizontally align open mouth to mouthAnchorX if shifted slightly between sheets
+  const openBox = findBBox(cavity, 20);
+  if (!openBox.empty) {
+    const openCx = openBox.x + openBox.w * 0.5;
+    const dx = clamp(mouthAnchorX - openCx, -10, 10);
+    if (Math.abs(dx) > 1.5) {
+      return {
+        cavity: resampleLayer(cavity, openCx, openBox.y + openBox.h * 0.5, openCx + dx, openBox.y + openBox.h * 0.5, 1, 1),
+        teeth: resampleLayer(teeth, openCx, openBox.y + openBox.h * 0.5, openCx + dx, openBox.y + openBox.h * 0.5, 1, 1),
+        tongue: resampleLayer(tongue, openCx, openBox.y + openBox.h * 0.5, openCx + dx, openBox.y + openBox.h * 0.5, 1, 1),
+        lipOpen: resampleLayer(lipOpen, openCx, openBox.y + openBox.h * 0.5, openCx + dx, openBox.y + openBox.h * 0.5, 1, 1),
+      };
+    }
+  }
   return { cavity, teeth, tongue, lipOpen };
+}
+
+/**
+ * Clean connected-component extractor for rounded O/U mouth_pout (eliminates stray star tips & aligns center!)
+ */
+function extractCleanMouthPout(poutStarryPng, mouthAnchorX, mouthAnchorY, eyeMouthMidY, chinY) {
+  const { comps, labels } = findComponentsWithLabels(poutStarryPng, 22);
+  const candidates = comps.filter(
+    (c) =>
+      Math.abs(c.cx - mouthAnchorX) <= 75 &&
+      c.minY >= eyeMouthMidY + 8 &&
+      c.maxY <= chinY + 34 &&
+      c.count >= 80
+  );
+  if (candidates.length === 0) {
+    return copyRegion(poutStarryPng, (x, y) => Math.abs(x - mouthAnchorX) <= 55 && y > eyeMouthMidY + 12 && y <= chinY + 25);
+  }
+  candidates.sort((a, b) => b.count - a.count);
+  const mainPout = candidates[0];
+  const keepIds = new Set(
+    candidates
+      .filter(
+        (c) =>
+          c.id === mainPout.id ||
+          (c.minX >= mainPout.minX - 6 &&
+            c.maxX <= mainPout.maxX + 6 &&
+            c.minY >= mainPout.minY - 6 &&
+            c.maxY <= mainPout.maxY + 6)
+      )
+      .map((c) => c.id)
+  );
+
+  const rawPout = copyRegion(poutStarryPng, (x, y, r, g, b, a) => {
+    if (!keepIds.has(labels[y * W + x])) return false;
+    const [nr, ng, nb] = despillWarmLipInk(r, g, b);
+    return [nr, ng, nb, a];
+  });
+
+  const poutBox = findBBox(rawPout, 20);
+  if (!poutBox.empty) {
+    const poutCx = poutBox.x + poutBox.w * 0.5;
+    const poutCy = poutBox.y + poutBox.h * 0.5;
+    const dx = clamp(mouthAnchorX - poutCx, -12, 12);
+    const dy = clamp(mouthAnchorY - poutCy, -8, 8);
+    if (Math.abs(dx) > 1.0 || Math.abs(dy) > 1.0) {
+      return resampleLayer(rawPout, poutCx, poutCy, poutCx + dx, poutCy + dy, 1, 1);
+    }
+  }
+  return rawPout;
 }
 
 function buildNeckShadow(bodyInnerPng, chinY) {
@@ -914,18 +1080,23 @@ function processAvatar(av) {
   );
   const mouthClosed = copyRegion(
     featuresNeutral,
-    (x, y) => Math.abs(x - eyeMidX) <= 78 && y > noseCutY && y <= chinY + 20
+    (x, y, r, g, b, a) => {
+      if (!(Math.abs(x - eyeMidX) <= 78 && y > noseCutY && y <= chinY + 20)) return false;
+      const [nr, ng, nb] = despillWarmLipInk(r, g, b);
+      return [nr, ng, nb, a];
+    }
   );
 
   const refEyeCyAvg = (mainEyeRComp.cy + mainEyeLComp.cy) / 2;
   const mouthClosedBox = findBBox(mouthClosed, 10);
+  const mouthCx = mouthClosedBox.empty ? eyeMidX : mouthClosedBox.x + mouthClosedBox.w / 2;
   const mouthCy = mouthClosedBox.empty ? refEyeCyAvg + 60 : mouthClosedBox.y + mouthClosedBox.h / 2;
   const eyeMouthMidY = Math.round((refEyeCyAvg + mouthCy) / 2);
 
-  // Starry eyes & O/U pout mouth from pout_starry (extract starry first so irises & pupils align 1:1 to exact starry centers!)
+  // Starry eyes & clean component-isolated O/U pout mouth from pout_starry (extract starry first so irises align 1:1!)
   const starryR = copyRegion(poutStarry, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
   const starryL = copyRegion(poutStarry, (x, y) => x >= MID_X && y <= eyeMouthMidY && y >= faceBox.y);
-  const mouthPout = copyRegion(poutStarry, (x, y) => Math.abs(x - MID_X) <= 85 && y > eyeMouthMidY && y <= chinY + 35);
+  const mouthPout = extractCleanMouthPout(poutStarry, mouthCx, mouthCy + 2, eyeMouthMidY, chinY);
   const starryRBox = findBBox(starryR, 20);
   const starryLBox = findBBox(starryL, 20);
   const starryRCenter = starryRBox.empty ? null : { cx: starryRBox.x + starryRBox.w * 0.5, cy: starryRBox.y + starryRBox.h * 0.5 };
@@ -934,12 +1105,12 @@ function processAvatar(av) {
   // Ground-up dedicated NB3 eye extraction (sclera from eye_whites, full intact iris from eye_irises, hollow lashes from eye_lashes!)
   const eyeR = extractDedicatedEye('R', eyeWhites, eyeIrises, eyeLashes, mainEyeRComp, browRRefBox, starryRCenter);
   const eyeL = extractDedicatedEye('L', eyeWhites, eyeIrises, eyeLashes, mainEyeLComp, browLRefBox, starryLCenter);
-  console.log(`  eyeR=(${eyeR.cx.toFixed(1)},${eyeR.cy.toFixed(1)}) eyeL=(${eyeL.cx.toFixed(1)},${eyeL.cy.toFixed(1)}) mouthY=${mouthCy.toFixed(1)} creaseR=${eyeR.hasCrease} lowerR=${eyeR.hasLowerLash}`);
+  console.log(`  eyeR=(${eyeR.cx.toFixed(1)},${eyeR.cy.toFixed(1)}) eyeL=(${eyeL.cx.toFixed(1)},${eyeL.cy.toFixed(1)}) mouth=(${mouthCx.toFixed(1)},${mouthCy.toFixed(1)}) creaseR=${eyeR.hasCrease} lowerR=${eyeR.hasLowerLash}`);
 
-  // Closed eyes & open mouth from expr_alt
+  // Closed eyes & clean 4-layer open mouth from expr_alt
   const eyeRClosed = copyRegion(exprAlt, (x, y) => x < MID_X && y <= eyeMouthMidY && y >= faceBox.y);
   const eyeLClosed = copyRegion(exprAlt, (x, y) => x >= MID_X && y <= eyeMouthMidY && y >= faceBox.y);
-  const openMouth = splitCommercialOpenMouth(exprAlt, eyeMouthMidY);
+  const openMouth = splitCommercialOpenMouth(exprAlt, mouthCx, eyeMouthMidY, chinY);
 
   // Goth bare-shoulder seamless blending: soften outer dark shoulder-socket contour on body_inner where arms overlap
   if (av.id === 'goth') {
@@ -1291,13 +1462,13 @@ function processAvatar(av) {
     { id: 'eye_R_closed', name: 'Right Closed Smile', nameZh: '右眼微笑闭眼', group: 'face', zIndex: 33, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_closed },
     { id: 'eye_L_closed', name: 'Left Closed Smile', nameZh: '左眼微笑闭眼', group: 'face', zIndex: 34, pivot: eyeL.center, meshCols: 8, meshRows: 4, ...saved.eye_L_closed },
 
-    // 6-Layer AIUEO + VBridger Mouth
-    { id: 'mouth_cavity', name: 'Mouth Cavity (Mask)', nameZh: '口腔内壁（蒙版）', group: 'face', zIndex: 35, pivot: mouthCenter, meshCols: 8, meshRows: 6, ...saved.mouth_cavity },
-    { id: 'mouth_tongue', name: 'Mouth Tongue', nameZh: '舌头（蒙版裁剪）', group: 'face', zIndex: 36, pivot: mouthCenter, meshCols: 6, meshRows: 4, clipBy: 'mouth_cavity', ...saved.mouth_tongue },
-    { id: 'mouth_teeth', name: 'Upper Teeth', nameZh: '上排牙齿（蒙版裁剪）', group: 'face', zIndex: 37, pivot: mouthCenter, meshCols: 6, meshRows: 2, clipBy: 'mouth_cavity', ...saved.mouth_teeth },
-    { id: 'mouth_lip_open', name: 'Open Lip Outline', nameZh: '张口唇线（A/I/E）', group: 'face', zIndex: 38, pivot: mouthCenter, meshCols: 8, meshRows: 6, ...saved.mouth_lip_open },
-    { id: 'mouth_pout', name: 'Rounded Pout O/U', nameZh: '嘟嘴圆唇（O/U 专用）', group: 'face', zIndex: 39, pivot: mouthCenter, meshCols: 6, meshRows: 6, ...saved.mouth_pout },
-    { id: 'mouth_closed', name: 'Closed Lip Line', nameZh: '闭口微笑唇线', group: 'face', zIndex: 40, pivot: mouthCenter, meshCols: 8, meshRows: 4, ...saved.mouth_closed },
+    // 6-Layer High-Density 4x4 Bezier AIUEO + VBridger Talking Mouth
+    { id: 'mouth_cavity', name: 'Mouth Cavity (Mask)', nameZh: '口腔内壁（蒙版）', group: 'face', zIndex: 35, pivot: mouthCenter, meshCols: 14, meshRows: 10, ...saved.mouth_cavity },
+    { id: 'mouth_tongue', name: 'Mouth Tongue', nameZh: '舌头（蒙版裁剪）', group: 'face', zIndex: 36, pivot: mouthCenter, meshCols: 10, meshRows: 6, clipBy: 'mouth_cavity', ...saved.mouth_tongue },
+    { id: 'mouth_teeth', name: 'Upper Teeth', nameZh: '上排牙齿（蒙版裁剪）', group: 'face', zIndex: 37, pivot: mouthCenter, meshCols: 10, meshRows: 4, clipBy: 'mouth_cavity', ...saved.mouth_teeth },
+    { id: 'mouth_lip_open', name: 'Open Lip Outline', nameZh: '张口唇线（A/I/E）', group: 'face', zIndex: 38, pivot: mouthCenter, meshCols: 14, meshRows: 10, ...saved.mouth_lip_open },
+    { id: 'mouth_pout', name: 'Rounded Pout O/U', nameZh: '嘟嘴圆唇（O/U 专用）', group: 'face', zIndex: 39, pivot: mouthCenter, meshCols: 12, meshRows: 10, ...saved.mouth_pout },
+    { id: 'mouth_closed', name: 'Closed Lip Line', nameZh: '闭口微笑唇线', group: 'face', zIndex: 40, pivot: mouthCenter, meshCols: 12, meshRows: 6, ...saved.mouth_closed },
 
     // Brows & Front Hair
     { id: 'brow_R', name: 'Right Eyebrow', nameZh: '右眉毛', group: 'face', zIndex: 41, pivot: [(browRBox.x + browRBox.w / 2) / W, (browRBox.y + browRBox.h / 2) / H], meshCols: 8, meshRows: 2, ...saved.brow_R },
