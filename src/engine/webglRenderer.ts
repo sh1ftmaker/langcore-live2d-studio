@@ -1205,25 +1205,25 @@ export class Live2DWebGLRenderer {
       applyBreathLift = true
     ): [number, number] => {
       const uw = calcUpperW(yIn);
-      const hipShift = hipSway * 5.2 * (1 - uw * 0.65);
-      let nx = xIn + bx * 16 * uw * depthParallax + hipShift;
-      let ny = yIn - by * 8.5 * uw * depthParallax - (applyBreathLift ? breath * 7.2 * uw : 0);
+      const hipShift = hipSway * 6.5 * (1 - uw * 0.62);
+      let nx = xIn + bx * 22 * uw * depthParallax + hipShift;
+      let ny = yIn - by * 12.5 * uw * depthParallax - (applyBreathLift ? breath * 7.2 * uw : 0);
       const relX = nx - bodyPivotX;
-      nx = bodyPivotX + relX * (1 - Math.abs(bx) * 0.05 * uw);
-      const rollTheta = bzRad * 0.52 * Math.min(1, 0.32 + 0.68 * uw);
+      nx = bodyPivotX + relX * Math.max(0.86, 1 - Math.abs(bx) * 0.045 * uw);
+      const rollTheta = bzRad * 0.68 * Math.min(1, 0.32 + 0.68 * uw);
       return rotate2D(nx, ny, bodyPivotX, bodyPivotY, rollTheta);
     };
 
     const [liveNeckBaseX, liveNeckBaseY] = evalBodyPoint(neckBase0X, neckBase0Y, 1.0, true);
     const neckBaseUW = calcUpperW(neckBase0Y);
-    const liveBodyRollAtNeck = bzRad * 0.52 * Math.min(1, 0.32 + 0.68 * neckBaseUW);
+    const liveBodyRollAtNeck = bzRad * 0.68 * Math.min(1, 0.32 + 0.68 * neckBaseUW);
 
     // ------------------------------------------------------------------
-    // 2. TWO-TIER NECK → HEAD FORWARD KINEMATICS
+    // 2. TWO-TIER NECK → HEAD FORWARD KINEMATICS (Wide Unconstrained Range!)
     // ------------------------------------------------------------------
-    const neckRoll = azRad * 0.32;
-    const neckFollowX = ax * 6.5;
-    const neckLenScale = 1 + ay * 0.14;
+    const neckRoll = azRad * 0.34;
+    const neckFollowX = Math.max(-15, Math.min(15, ax * 9.0));
+    const neckLenScale = 1 + Math.max(-0.22, Math.min(0.24, ay * 0.16));
     const neckVecX = headBase0X - neckBase0X + neckFollowX;
     const neckVecY = (headBase0Y - neckBase0Y) * neckLenScale;
     const [liveHeadPivotX, liveHeadPivotY] = rotate2D(
@@ -1233,7 +1233,7 @@ export class Live2DWebGLRenderer {
       liveNeckBaseY,
       liveBodyRollAtNeck + neckRoll
     );
-    const totalHeadRoll = liveBodyRollAtNeck + azRad * 0.78;
+    const totalHeadRoll = liveBodyRollAtNeck + azRad * 0.88;
     if (id === 'face_base') {
       this.liveHeadCenter = [liveHeadPivotX, liveHeadPivotY - 82];
       this.liveTorsoCenter = [liveNeckBaseX, liveNeckBaseY + 70];
@@ -1354,7 +1354,8 @@ export class Live2DWebGLRenderer {
     const mouthSmileAsym = Math.max(-1, Math.min(1, p.ParamMouthSmileAsym ?? 0));
     const mouthX = Math.max(-1, Math.min(1, p.ParamMouthX));
     const cheekPuff = Math.max(0, Math.min(1, p.ParamCheekPuff));
-    const mouthOpen = Math.max(0, Math.min(1, mouthOpenRaw * (1 - mouthPress * 0.72)));
+    // Never crush an open conversational mouth with mouthPress (mouthPress tightens closed lips only!)
+    const mouthOpen = mouthOpenRaw;
 
     const closedFactorL = Math.max(
       openL < 0.22 ? (0.22 - openL) / 0.12 : 0,
@@ -1394,14 +1395,14 @@ export class Live2DWebGLRenderer {
     if (id === 'eye_L_crease') opacity *= Math.max(0.28, 1 - closedFactorL * 0.7);
     if (id === 'eye_R_crease') opacity *= Math.max(0.28, 1 - closedFactorR * 0.7);
 
-    // Commercial VBridger 3-Mode Expressive Talking Mouth Crossfade
+    // Commercial VBridger 3-Mode Expressive Talking Mouth Crossfade (tuned for conversational O/U!)
     const poutBlend = Math.max(
       0,
-      Math.min(1, Math.max((mouthPucker - 0.36) * 2.4, (mouthFunnel - 0.50) * 2.3))
+      Math.min(1, Math.max((mouthPucker - 0.28) * 2.2, (mouthFunnel - 0.38) * 2.1))
     );
-    const openAlpha = Math.max(0, Math.min(1, (mouthOpen - 0.055) * 8.0));
+    const openAlpha = Math.max(0, Math.min(1, (mouthOpen - 0.045) * 8.5));
 
-    if (id === 'mouth_closed') opacity *= Math.max(0, Math.min(1, 1 - (mouthOpen - 0.045) * 8.5));
+    if (id === 'mouth_closed') opacity *= Math.max(0, Math.min(1, 1 - (mouthOpen - 0.035) * 9.0));
     if (id === 'mouth_pout') opacity *= openAlpha * poutBlend;
     if (
       id === 'mouth_cavity' ||
@@ -1443,10 +1444,13 @@ export class Live2DWebGLRenderer {
       depthParallaxY: number,
       perspScale = 0.055
     ): [number, number] => {
-      let rx = x - headBase0X + ax * 14.5 * depthParallaxX;
-      let ry = y - headBase0Y - ay * 10.5 * depthParallaxY;
-      const shrinkX = 1 - Math.abs(ax) * perspScale;
-      const symCurveY = -Math.pow(rx / 180, 2) * ay * 2.2 * depthParallaxX;
+      // Wide expressive 2.5D head parallax (clamped safely at extreme ±48° turns so face never distorts)
+      const clampedAx = Math.max(-1.65, Math.min(1.65, ax));
+      const clampedAy = Math.max(-1.45, Math.min(1.45, ay));
+      let rx = x - headBase0X + clampedAx * 17.5 * depthParallaxX;
+      let ry = y - headBase0Y - clampedAy * 13.5 * depthParallaxY;
+      const shrinkX = Math.max(0.84, 1 - Math.abs(clampedAx) * perspScale);
+      const symCurveY = -Math.pow(rx / 180, 2) * clampedAy * 2.4 * depthParallaxX;
       rx = rx * shrinkX;
       ry = ry + symCurveY;
       const [rotX, rotY] = rotate2D(rx, ry, 0, 0, totalHeadRoll);
@@ -1683,7 +1687,7 @@ export class Live2DWebGLRenderer {
         y -= shoulderLift * 6.5;
         [x, y] = rotate2D(x, y, shoulderX, shoulderY, breathSwing + physicsSwing + manualSwing);
         const [liveShX, liveShY] = evalBodyPoint(shoulderX, shoulderY, 1.06, true);
-        const shRoll = bzRad * 0.52 * Math.min(1, 0.32 + 0.68 * calcUpperW(shoulderY));
+        const shRoll = bzRad * 0.68 * Math.min(1, 0.32 + 0.68 * calcUpperW(shoulderY));
         const [rxP, ryP] = rotate2D(x - shoulderX, y - shoulderY, 0, 0, shRoll);
         x = liveShX + rxP;
         y = liveShY + ryP;
@@ -1694,8 +1698,8 @@ export class Live2DWebGLRenderer {
         const armParam = isLeft ? p.ParamArmL : p.ParamArmR;
 
         const breathSwing = (breath - 0.5) * 0.048 * (isLeft ? -1 : 1);
-        const physicsSwing = -p.ParamSkirtSway * 0.058 - bzRad * 0.26;
-        const manualSwing = armParam * 0.25 * (isLeft ? -1 : 1);
+        const physicsSwing = -p.ParamSkirtSway * 0.058 - bzRad * 0.32;
+        const manualSwing = armParam * 0.28 * (isLeft ? -1 : 1);
 
         const cuffWeight = Math.pow(v, 1.65);
         x += p.ParamRibbonSway * 9.5 * cuffWeight;
@@ -1703,7 +1707,7 @@ export class Live2DWebGLRenderer {
 
         [x, y] = rotate2D(x, y, shoulderX, shoulderY, breathSwing + physicsSwing + manualSwing);
         const [liveShX, liveShY] = evalBodyPoint(shoulderX, shoulderY, 1.0, true);
-        const shRoll = bzRad * 0.52 * Math.min(1, 0.32 + 0.68 * calcUpperW(shoulderY));
+        const shRoll = bzRad * 0.68 * Math.min(1, 0.32 + 0.68 * calcUpperW(shoulderY));
         const [rxArm, ryArm] = rotate2D(x - shoulderX, y - shoulderY, 0, 0, shRoll);
         x = liveShX + rxArm;
         y = liveShY + ryArm;

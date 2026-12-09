@@ -15,8 +15,11 @@ interface CalibrationOffsets {
   mouthOpen: number;
   lipGap: number;
   lipWidth: number;
+  lipCornerLift: number;
   mouthForm: number;
   eyeSpan: number;
+  faceCx: number;
+  faceCy: number;
 }
 
 export interface AudioLipSyncFrame {
@@ -68,7 +71,72 @@ function matrixToEulerDeg(m: Float32Array | number[]): { yaw: number; pitch: num
 }
 
 /**
- * Commercial VBridger-style ARKit 52 Blendshape Tracker powered by MediaPipe + One-Euro Filters.
+ * Kalidokit-style 3D Orthogonal Skull-Frame Pose Solver directly from MediaPipe's 478 3D landmarks.
+ * Uses rigid upper-face landmarks (temples 234/454, forehead 10, sub-nose 2) so opening the jaw
+ * NEVER introduces fake downward pitch wobble, and tracks smoothly well past ±45°!
+ */
+function solveSkullPoseFromLandmarks(
+  lm: Array<{ x: number; y: number; z: number }>,
+  aspect: number
+): { yaw: number; pitch: number; roll: number; faceCx: number; faceCy: number } | null {
+  const lt = lm[234];
+  const rt = lm[454];
+  const fh = lm[10];
+  const nb = lm[2];
+  if (!lt || !rt || !fh || !nb) return null;
+
+  const invAsp = 1 / Math.max(0.5, aspect);
+  // Isotropic 3D vectors (+X right, +Y down, -Z toward camera)
+  const rx = rt.x - lt.x;
+  const ry = (rt.y - lt.y) * invAsp;
+  const rz = rt.z - lt.z;
+  const rLen = Math.hypot(rx, ry, rz) || 1;
+  const ux = rx / rLen;
+  const uy = ry / rLen;
+  const uz = rz / rLen;
+
+  const dx = nb.x - fh.x;
+  const dy = (nb.y - fh.y) * invAsp;
+  const dz = nb.z - fh.z;
+  const dLen = Math.hypot(dx, dy, dz) || 1;
+  const vx = dx / dLen;
+  const vy = dy / dLen;
+  const vz = dz / dLen;
+
+  // Forward face normal pointing TOWARD camera (-Z): cross(yDown, xRight)
+  let fx = vy * uz - vz * uy;
+  let fy = vz * ux - vx * uz;
+  let fz = vx * uy - vy * ux;
+  const fLen = Math.hypot(fx, fy, fz) || 1;
+  fx /= fLen;
+  fy /= fLen;
+  fz /= fLen;
+
+  const rad2deg = 180 / Math.PI;
+  const forwardZ = Math.max(0.15, -fz);
+  // Exact sign alignment with matrixToEulerDeg:
+  // - yaw: turning toward video-right (fx > 0) -> negative rawYaw (matches atan2(-m[8], sy))
+  // - pitch: looking down (fy > 0) -> negative pitchDeg (avatar looks down)
+  // - roll: tilting CW in video (uy > 0) -> positive rawRoll
+  const yaw = -Math.atan2(fx, forwardZ) * rad2deg;
+  const pitch = -Math.atan2(fy, forwardZ) * rad2deg;
+  const roll = Math.atan2(uy, ux) * rad2deg;
+
+  return {
+    yaw,
+    pitch,
+    roll,
+    faceCx: (lt.x + rt.x) * 0.5,
+    faceCy: (fh.y + nb.y) * 0.5,
+  };
+}
+
+/**
+ * Commercial Multi-Engine 6-DoF Face & VBridger Lip Tracker
+ * Supports 3 live-switchable tracking solvers:
+ *  - 'hybrid6dof': Kalidokit 3D Skull Basis + MediaPipe Matrix fusion + 6-DoF (X/Y/Z) body sway
+ *  - 'kalido3d':   Pure 3D Landmark Geometry (extra wide anime range & direct iris/lip kinematics)
+ *  - 'arkit':      Classic MediaPipe Transformation Matrix + ARKit 52 blendshapes
  */
 export class WebcamFaceTracker {
   private landmarker: FaceLandmarker | null = null;
@@ -86,25 +154,23 @@ export class WebcamFaceTracker {
     pitch: 0,
     roll: 0,
     mouthOpen: 0,
-    lipGap: 0.02,
-    lipWidth: 0.56,
+    lipGap: 0.018,
+    lipWidth: 0.54,
+    lipCornerLift: 0,
     mouthForm: 0,
     eyeSpan: 0.16,
+    faceCx: 0.5,
+    faceCy: 0.5,
   };
-  private hasCalibratedEyeSpan = false;
-  private lastRawPose: CalibrationOffsets = {
-    yaw: 0,
-    pitch: 0,
-    roll: 0,
-    mouthOpen: 0,
-    lipGap: 0.02,
-    lipWidth: 0.56,
-    mouthForm: 0,
-    eyeSpan: 0.16,
-  };
+  private autoCalibFrames = 0;
+  private lastRawPose: CalibrationOffsets = { ...this.calibration };
   private filters = new Map<ParamId, OneEuroFilter>();
-  private leanZFilter = new OneEuroFilter(1.2, 0.04);
+  private leanZFilter = new OneEuroFilter(1.2, 0.05);
+  private posXFilter = new OneEuroFilter(1.3, 0.06);
+  private posYFilter = new OneEuroFilter(1.3, 0.06);
   private smoothedLeanZ = 0;
+  private smoothedPosX = 0;
+  private smoothedPosY = 0;
   private smoothed: Partial<ParamValues> = {};
   private latestLandmarks: Array<{ x: number; y: number; z: number }> = [];
 
@@ -116,12 +182,13 @@ export class WebcamFaceTracker {
       throw new Error('当前浏览器环境不支持摄像头访问（需要 HTTPS 或 localhost）');
     }
 
+    // Request crisp 60 FPS webcam stream when supported by hardware
     this.stream = await navigator.mediaDevices.getUserMedia({
       video: {
-        width: { ideal: 640 },
-        height: { ideal: 480 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
         facingMode: 'user',
-        frameRate: { ideal: 30 },
+        frameRate: { ideal: 60 },
       },
       audio: false,
     });
@@ -150,8 +217,12 @@ export class WebcamFaceTracker {
     this.frameCounter = 0;
     this.filters.clear();
     this.leanZFilter.reset();
+    this.posXFilter.reset();
+    this.posYFilter.reset();
     this.smoothedLeanZ = 0;
-    this.hasCalibratedEyeSpan = false;
+    this.smoothedPosX = 0;
+    this.smoothedPosY = 0;
+    this.autoCalibFrames = 0;
   }
 
   public stop(): void {
@@ -160,7 +231,7 @@ export class WebcamFaceTracker {
     this.filters.clear();
     this.leanZFilter.reset();
     this.smoothedLeanZ = 0;
-    this.hasCalibratedEyeSpan = false;
+    this.autoCalibFrames = 0;
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
@@ -173,7 +244,7 @@ export class WebcamFaceTracker {
 
   public calibrateNeutral(): void {
     this.calibration = { ...this.lastRawPose };
-    this.hasCalibratedEyeSpan = true;
+    this.autoCalibFrames = 999;
   }
 
   public getLandmarks(): Array<{ x: number; y: number; z: number }> {
@@ -268,33 +339,61 @@ export class WebcamFaceTracker {
       }
     }
 
-    let rawYaw = 0;
-    let rawPitch = 0;
-    let rawRoll = 0;
+    let matYaw = 0;
+    let matPitch = 0;
+    let matRoll = 0;
     if (result.facialTransformationMatrixes && result.facialTransformationMatrixes[0]) {
       const euler = matrixToEulerDeg(result.facialTransformationMatrixes[0].data);
-      rawYaw = euler.yaw;
-      rawPitch = euler.pitch;
-      rawRoll = euler.roll;
+      matYaw = euler.yaw;
+      matPitch = euler.pitch;
+      matRoll = euler.roll;
+    }
+
+    const lm = this.latestLandmarks;
+    const vidAspect =
+      this.video.videoWidth > 0 && this.video.videoHeight > 0
+        ? this.video.videoWidth / this.video.videoHeight
+        : 4 / 3;
+    const skull = solveSkullPoseFromLandmarks(lm, vidAspect);
+
+    // Select active Head Pose Engine ('hybrid6dof' | 'kalido3d' | 'arkit')
+    const engine = config.trackerEngine ?? 'hybrid6dof';
+    let rawYaw = matYaw;
+    let rawPitch = matPitch;
+    let rawRoll = matRoll;
+    if (skull) {
+      if (engine === 'kalido3d') {
+        rawYaw = skull.yaw;
+        rawPitch = skull.pitch;
+        rawRoll = skull.roll;
+      } else if (engine === 'hybrid6dof') {
+        // Fuse 65% Kalidokit 3D skull basis (wide range, zero jaw-pitch crosstalk) + 35% Matrix (center precision)
+        rawYaw = skull.yaw * 0.65 + matYaw * 0.35;
+        rawPitch = skull.pitch * 0.65 + matPitch * 0.35;
+        rawRoll = skull.roll * 0.65 + matRoll * 0.35;
+      }
     }
 
     const rawJaw = bs.jawOpen ?? 0;
 
-    // Direct 2D/3D MediaPipe lip landmark geometry (dramatically improves regular conversational talking!)
-    const lm = this.latestLandmarks;
+    // Direct 2D/3D MediaPipe lip landmark geometry (isotropic Y-aspect corrected!)
+    const invAsp = 1 / Math.max(0.5, vidAspect);
     const lmDist = (a: number, b: number): number => {
       const pa = lm[a];
       const pb = lm[b];
       if (!pa || !pb) return 0;
-      return Math.hypot(pa.x - pb.x, pa.y - pb.y);
+      return Math.hypot(pa.x - pb.x, (pa.y - pb.y) * invAsp);
     };
     const eyeSpan = Math.max(0.03, lmDist(33, 263));
-    if (!this.hasCalibratedEyeSpan) {
-      this.calibration.eyeSpan = eyeSpan;
-      this.hasCalibratedEyeSpan = true;
-    }
     const lipGapNorm = lmDist(13, 14) / eyeSpan; // Inner upper lip (13) to inner lower lip (14)
     const lipWidthNorm = lmDist(61, 291) / eyeSpan; // Left mouth corner (61) to right corner (291)
+    const lipMidY = lm[13] && lm[14] ? (lm[13].y + lm[14].y) * 0.5 : 0.5;
+    const cornerLiftL = lm[61] ? ((lipMidY - lm[61].y) * invAsp) / eyeSpan : 0;
+    const cornerLiftR = lm[291] ? ((lipMidY - lm[291].y) * invAsp) / eyeSpan : 0;
+    const lipCornerLiftAvg = (cornerLiftL + cornerLiftR) * 0.5;
+
+    const faceCx = skull ? skull.faceCx : 0.5;
+    const faceCy = skull ? skull.faceCy : 0.5;
 
     // Full VBridger ARKit 52 Mouth & Jaw Blendshape Suite
     const smileL = bs.mouthSmileLeft ?? 0;
@@ -325,7 +424,7 @@ export class WebcamFaceTracker {
     const upperUpAvg = (upperUpL + upperUpR) * 0.5;
     const lowerDownAvg = (lowerDownL + lowerDownR) * 0.5;
 
-    const rawFormUnbiased = smileAvg * 1.35 + stretchAvg * 0.72 + dimpleAvg * 0.45 - frownAvg * 1.35;
+    const rawFormUnbiased = smileAvg * 1.45 + stretchAvg * 0.85 + dimpleAvg * 0.5 - frownAvg * 1.45;
     this.lastRawPose = {
       yaw: rawYaw,
       pitch: rawPitch,
@@ -333,26 +432,63 @@ export class WebcamFaceTracker {
       mouthOpen: rawJaw,
       lipGap: lipGapNorm,
       lipWidth: lipWidthNorm,
+      lipCornerLift: lipCornerLiftAvg,
       mouthForm: rawFormUnbiased,
       eyeSpan,
+      faceCx,
+      faceCy,
     };
+
+    // Auto-calibrate resting neutral face & mouth geometry cleanly across first 10 frames!
+    if (this.autoCalibFrames < 10) {
+      const blend = this.autoCalibFrames === 0 ? 1.0 : 0.25;
+      this.calibration.eyeSpan += (eyeSpan - this.calibration.eyeSpan) * blend;
+      this.calibration.faceCx += (faceCx - this.calibration.faceCx) * blend;
+      this.calibration.faceCy += (faceCy - this.calibration.faceCy) * blend;
+      // Only settle resting lip baseline when jaw isn't wide open
+      if (rawJaw < 0.14) {
+        this.calibration.lipGap += (Math.min(0.05, lipGapNorm) - this.calibration.lipGap) * blend;
+        this.calibration.lipWidth += (lipWidthNorm - this.calibration.lipWidth) * blend;
+        this.calibration.lipCornerLift += (lipCornerLiftAvg - this.calibration.lipCornerLift) * blend;
+        this.calibration.mouthForm += (rawFormUnbiased - this.calibration.mouthForm) * blend;
+      }
+      this.autoCalibFrames++;
+    }
 
     const mirrorSign = config.mirror ? -1 : 1;
     const headSens = config.headSensitivity;
     const eyeSens = config.eyeSensitivity;
     const mouthSens = config.mouthSensitivity;
 
-    const yawDeg = clamp((rawYaw - this.calibration.yaw) * 1.18 * headSens * mirrorSign, -30, 30);
+    // Wide unconstrained head joint limits (Yaw ±48°, Pitch ±42°, Roll ±45°)
+    const rangeBoost = engine === 'kalido3d' ? 1.18 : engine === 'hybrid6dof' ? 1.08 : 1.0;
+    const yawDeg = clamp((rawYaw - this.calibration.yaw) * 1.48 * rangeBoost * headSens * mirrorSign, -48, 48);
     // Fixed pitch sign: looking DOWN -> negative ParamAngleY (avatar looks down); looking UP -> positive ParamAngleY
-    const pitchDeg = clamp((rawPitch - this.calibration.pitch) * 1.28 * headSens, -30, 30);
-    const rollDeg = clamp((rawRoll - this.calibration.roll) * 1.08 * headSens * mirrorSign, -30, 30);
+    const pitchDeg = clamp((rawPitch - this.calibration.pitch) * 1.58 * rangeBoost * headSens, -42, 42);
+    const rollDeg = clamp((rawRoll - this.calibration.roll) * 1.32 * rangeBoost * headSens * mirrorSign, -45, 45);
 
-    // Calibrated Z-depth lean-in from inter-ocular span ratio
-    const baseMinCutoff = 0.65 + (1 - config.smoothing) * 3.8;
-    const baseBeta = 0.02 + (1 - config.smoothing) * 0.14;
+    // Full 6-DoF Spatial Translation (X sway, Y bob, Z lean-in!)
+    const baseMinCutoff = 0.72 + (1 - config.smoothing) * 4.2;
+    const baseBeta = 0.03 + (1 - config.smoothing) * 0.18;
     this.leanZFilter.setParams(baseMinCutoff * 0.85, baseBeta * 0.8);
-    const rawLeanZ = clamp(eyeSpan / Math.max(0.04, this.calibration.eyeSpan) - 1.0, -0.35, 0.45);
+    this.posXFilter.setParams(baseMinCutoff * 0.95, baseBeta * 0.9);
+    this.posYFilter.setParams(baseMinCutoff * 0.95, baseBeta * 0.9);
+
+    const rawLeanZ = clamp(eyeSpan / Math.max(0.04, this.calibration.eyeSpan) - 1.0, -0.35, 0.50);
+    const rawPosX = clamp((faceCx - this.calibration.faceCx) * 3.6 * headSens * mirrorSign, -1, 1);
+    const rawPosY = clamp((this.calibration.faceCy - faceCy) * 3.6 * headSens, -1, 1);
     this.smoothedLeanZ = this.leanZFilter.filter(rawLeanZ, dt);
+    this.smoothedPosX = this.posXFilter.filter(rawPosX, dt);
+    this.smoothedPosY = this.posYFilter.filter(rawPosY, dt);
+
+    const use6DofBody = engine !== 'arkit';
+    const bodyX = clamp(yawDeg * 0.44 + (use6DofBody ? this.smoothedPosX * 16.0 : 0), -28, 28);
+    const bodyY = clamp(
+      pitchDeg * 0.32 + this.smoothedLeanZ * 9.5 + (use6DofBody ? this.smoothedPosY * 9.0 : 0),
+      -20,
+      20
+    );
+    const bodyZ = clamp(rollDeg * 0.46 + (use6DofBody ? this.smoothedPosX * 10.5 : 0), -24, 24);
 
     // Eyes
     const blinkL = bs.eyeBlinkLeft ?? 0;
@@ -370,16 +506,22 @@ export class WebcamFaceTracker {
     const smileScoreL = clamp(smileL * 0.72 + squintL * 0.65, 0, 1);
     const smileScoreR = clamp(smileR * 0.72 + squintR * 0.65, 0, 1);
 
-    // Gaze
+    // Gaze (blend ARKit gaze + direct 3D iris ratio in kalido3d mode!)
     const lookOutL = bs.eyeLookOutLeft ?? 0;
     const lookInL = bs.eyeLookInLeft ?? 0;
     const lookOutR = bs.eyeLookOutRight ?? 0;
     const lookInR = bs.eyeLookInRight ?? 0;
-    const gazeX = clamp(((lookOutR - lookInR) + (lookInL - lookOutL)) * 0.95 * eyeSens * mirrorSign, -1, 1);
-
+    let gazeX = clamp(((lookOutR - lookInR) + (lookInL - lookOutL)) * 1.05 * eyeSens * mirrorSign, -1, 1);
     const lookUp = ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0)) * 0.5;
     const lookDown = ((bs.eyeLookDownLeft ?? 0) + (bs.eyeLookDownRight ?? 0)) * 0.5;
-    const gazeY = clamp((lookUp - lookDown) * 1.35 * eyeSens, -1, 1);
+    let gazeY = clamp((lookUp - lookDown) * 1.45 * eyeSens, -1, 1);
+    if (engine === 'kalido3d' && lm[468] && lm[473] && lm[33] && lm[133] && lm[362] && lm[263]) {
+      const irisRx = (lm[468].x - lm[33].x) / Math.max(0.005, lm[133].x - lm[33].x) - 0.5;
+      const irisLx = (lm[473].x - lm[362].x) / Math.max(0.005, lm[263].x - lm[362].x) - 0.5;
+      const geoGazeX = clamp((irisRx + irisLx) * 3.4 * eyeSens * mirrorSign, -1, 1);
+      gazeX = clamp(gazeX * 0.45 + geoGazeX * 0.55, -1, 1);
+      gazeY = clamp(gazeY * 1.15, -1, 1);
+    }
 
     // Eyebrows (Y + Angle + Form)
     const browUpInner = bs.browInnerUp ?? 0;
@@ -387,68 +529,99 @@ export class WebcamFaceTracker {
     const browUpR = bs.browOuterUpRight ?? 0;
     const browDownL = bs.browDownLeft ?? 0;
     const browDownR = bs.browDownRight ?? 0;
-    const rawBrowLY = clamp((browUpL * 0.72 + browUpInner * 0.52 - browDownL * 1.15) * 1.28, -1, 1);
-    const rawBrowRY = clamp((browUpR * 0.72 + browUpInner * 0.52 - browDownR * 1.15) * 1.28, -1, 1);
-    const rawBrowLAngle = clamp((browUpInner - browDownL) * 0.95, -1, 1);
-    const rawBrowRAngle = clamp((browUpInner - browDownR) * 0.95, -1, 1);
-    const rawBrowLForm = clamp((browUpL + browUpInner * 0.5 - browDownL) * 0.85, -1, 1);
-    const rawBrowRForm = clamp((browUpR + browUpInner * 0.5 - browDownR) * 0.85, -1, 1);
+    const rawBrowLY = clamp((browUpL * 0.72 + browUpInner * 0.52 - browDownL * 1.15) * 1.32, -1, 1);
+    const rawBrowRY = clamp((browUpR * 0.72 + browUpInner * 0.52 - browDownR * 1.15) * 1.32, -1, 1);
+    const rawBrowLAngle = clamp((browUpInner - browDownL) * 0.98, -1, 1);
+    const rawBrowRAngle = clamp((browUpInner - browDownR) * 0.98, -1, 1);
+    const rawBrowLForm = clamp((browUpL + browUpInner * 0.5 - browDownL) * 0.88, -1, 1);
+    const rawBrowRForm = clamp((browUpR + browUpInner * 0.5 - browDownR) * 0.88, -1, 1);
 
-    // Expressive Conversational Mouth Capture:
-    // 1. Bilabial lip press / M-B-P / F-V closure suppresses phantom open mouth cleanly
-    const mouthPress = clamp(
-      (pressAvg * 1.25 + mouthClose * 0.85 + rollLower * 0.75 + rollUpper * 0.45) * mouthSens,
+    // =========================================================================
+    // HIGH-FIDELITY CONVERSATIONAL LIP-CONTOUR SPEECH SOLVER (Kalido + VBridger)
+    // Fixes the double-penalty mouthPress bug & uses auto-calibrated 3D lip geometry!
+    // =========================================================================
+    const jawDelta = Math.max(0, rawJaw - this.calibration.mouthOpen * 0.45);
+    const gapDelta = Math.max(0, lipGapNorm - (this.calibration.lipGap + 0.007));
+    const lipPartSignal = lowerDownAvg * 0.65 + upperUpAvg * 0.48;
+
+    // Only apply bilabial M/B/P closure suppression when lips are ACTUALLY pressed shut (gapDelta tiny!)
+    const hardBilabialShut = mouthClose > 0.36 && gapDelta < 0.014 ? (mouthClose - 0.32) * 1.1 : 0;
+    const rawOpenLinear =
+      Math.max(gapDelta * 6.4 + jawDelta * 0.55, jawDelta * 2.15 + lipPartSignal * 0.62) - hardBilabialShut;
+    const openScaled = clamp(rawOpenLinear * mouthSens, 0, 1);
+    // Crisp conversational curve: small talking syllables (0.06..0.28) lift clearly to 0.16..0.52!
+    const mouthOpenY = openScaled > 0.018 ? clamp(Math.pow(openScaled, 0.64), 0, 1) : 0;
+
+    // Relative mouth width change (% narrower -> O/U, % wider -> I/E/smile!)
+    const widthPct = (lipWidthNorm - this.calibration.lipWidth) / Math.max(0.24, this.calibration.lipWidth);
+    const geoNarrow = clamp(-widthPct * 3.6, 0, 0.85);
+    const geoWide = clamp(widthPct * 3.8, 0, 0.95);
+
+    // Rounded O (Funnel) & Pursed U (Pucker) — now triggers crisply during regular talking!
+    const rawFunnel = clamp(
+      ((bs.mouthFunnel ?? 0) * 2.45 + geoNarrow * (0.45 + mouthOpenY * 0.75)) * mouthSens,
       0,
       1
     );
+    const rawPucker = clamp(
+      ((bs.mouthPucker ?? 0) * 2.25 + geoNarrow * (0.72 - mouthOpenY * 0.32)) * mouthSens,
+      0,
+      1
+    );
+    const funnel = rawFunnel > 0.03 ? clamp(Math.pow(rawFunnel, 0.78), 0, 1) : 0;
+    const pucker = rawPucker > 0.03 ? clamp(Math.pow(rawPucker, 0.78), 0, 1) : 0;
 
-    // 2. True lip opening fuses jawOpen + upper/lower lip parting + real inner-lip landmark gap!
-    const jawDelta = Math.max(0, rawJaw - this.calibration.mouthOpen * 0.55);
-    const gapDelta = Math.max(0, lipGapNorm - Math.max(0.022, this.calibration.lipGap * 1.15));
-    const lipPartSignal = lowerDownAvg * 0.42 + upperUpAvg * 0.30;
-    const rawOpenLinear = Math.max(
-      jawDelta * 1.55 + lipPartSignal * 0.48,
-      gapDelta * 3.8 + jawDelta * 0.45
-    ) - mouthClose * 0.55 - pressAvg * 0.35 - rollLower * 0.25;
-    // Non-linear conversational lift so quiet/medium talking syllables read crisply without clipping shouts
-    const openScaled = clamp(rawOpenLinear * mouthSens, 0, 1);
-    const mouthOpenY = openScaled > 0.015 ? clamp(Math.pow(openScaled, 0.76), 0, 1) : 0;
+    // Direct 3D Geometric Corner Curvature (Smile UP vs Frown DOWN + Smirk Asymmetry!)
+    const geoCornerForm = clamp((lipCornerLiftAvg - this.calibration.lipCornerLift) * 11.5, -0.95, 0.95);
+    const geoCornerAsym = clamp((cornerLiftR - cornerLiftL) * 12.0 * mirrorSign, -1, 1);
 
-    // 3. Rounded O (Funnel) & Pursed U (Pucker) reinforced by lip-width narrowing!
-    const widthNarrow = clamp((this.calibration.lipWidth - lipWidthNorm) * 4.5, 0, 0.45);
-    const widthWide = clamp((lipWidthNorm - this.calibration.lipWidth) * 3.8, 0, 0.55);
-    const rawFunnel = clamp(((bs.mouthFunnel ?? 0) * 1.85 + widthNarrow * 0.55 * mouthOpenY) * mouthSens, 0, 1);
-    const rawPucker = clamp(((bs.mouthPucker ?? 0) * 1.75 + widthNarrow * 0.65) * mouthSens, 0, 1);
-    const funnel = rawFunnel > 0.02 ? clamp(Math.pow(rawFunnel, 0.82), 0, 1) : 0;
-    const pucker = rawPucker > 0.02 ? clamp(Math.pow(rawPucker, 0.82), 0, 1) : 0;
-
-    // 4. Full Smile <-> Neutral <-> Frown + Horizontal E/I Stretch Form
     const mouthForm = clamp(
-      (rawFormUnbiased - this.calibration.mouthForm * 0.45 + widthWide * 0.75 - pucker * 0.48 - rollLower * 0.32) *
+      ((rawFormUnbiased - this.calibration.mouthForm * 0.55) * 0.75 +
+        geoCornerForm * 0.72 +
+        geoWide * 0.65 -
+        pucker * 0.52 -
+        rollLower * 0.35) *
         mouthSens,
       -1,
       1
     );
 
-    // 5. Upper Lip Shrug / Teeth Show (F/V/S/SH/CH/snarl/excited talk)
+    // Upper Lip Shrug / Teeth Flash (I / E / F / V / S / SH / excited speech)
     const mouthShrug = clamp(
-      (shrugUpper * 1.15 + upperUpAvg * 1.05 + shrugLower * 0.45 + ((bs.noseSneerLeft ?? 0) + (bs.noseSneerRight ?? 0)) * 0.25) *
+      (shrugUpper * 1.25 +
+        upperUpAvg * 1.2 +
+        geoWide * 0.42 * mouthOpenY +
+        shrugLower * 0.4 +
+        ((bs.noseSneerLeft ?? 0) + (bs.noseSneerRight ?? 0)) * 0.25) *
         mouthSens,
       0,
       1
     );
 
-    // 6. Independent Corner Asymmetry (smirks, speaking out of one corner of the mouth!)
+    // Bilabial Lip Press (ONLY active when mouth is near-closed for crisp M/B/P/F/V compression!)
+    const closedGate = clamp(1 - mouthOpenY * 5.5, 0, 1);
+    const mouthPress = clamp(
+      (Math.max(0, pressAvg - 0.14) * 1.65 +
+        Math.max(0, mouthClose - 0.22) * 1.25 +
+        Math.max(0, rollLower - 0.12) * 1.2 +
+        Math.max(0, rollUpper - 0.12) * 0.7) *
+        closedGate *
+        mouthSens,
+      0,
+      1
+    );
+
+    // Independent Corner Asymmetry (smirks, talking out of one side of the mouth!)
     const rawAsym =
       (smileR - smileL) * 1.35 +
       (frownL - frownR) * 0.95 +
       (stretchR - stretchL) * 0.75 +
       (dimpleR - dimpleL) * 0.55;
-    const mouthSmileAsym = clamp(rawAsym * mouthSens * mirrorSign, -1, 1);
+    const mouthSmileAsym = clamp((rawAsym * 0.65 * mirrorSign + geoCornerAsym * 0.65) * mouthSens, -1, 1);
 
-    // 7. Horizontal Mouth & Jaw Shift
+    // Horizontal Mouth & Jaw Shift
     const jawSide = (bs.jawRight ?? 0) - (bs.jawLeft ?? 0);
-    const mouthSide = (((bs.mouthRight ?? 0) - (bs.mouthLeft ?? 0)) * 1.55 + jawSide * 0.75) * mouthSens * mirrorSign;
+    const mouthSide = (((bs.mouthRight ?? 0) - (bs.mouthLeft ?? 0)) * 1.7 + jawSide * 0.9) * mouthSens * mirrorSign;
 
     const cheekPuff = clamp((bs.cheekPuff ?? 0) * 1.55, 0, 1);
     const cheek = clamp(
@@ -461,9 +634,9 @@ export class WebcamFaceTracker {
       ParamAngleX: yawDeg,
       ParamAngleY: pitchDeg,
       ParamAngleZ: rollDeg,
-      ParamBodyAngleX: clamp(yawDeg * 0.36, -15, 15),
-      ParamBodyAngleY: clamp(pitchDeg * 0.22 + this.smoothedLeanZ * 5.0, -10, 10),
-      ParamBodyAngleZ: clamp(rollDeg * 0.4, -12, 12),
+      ParamBodyAngleX: bodyX,
+      ParamBodyAngleY: bodyY,
+      ParamBodyAngleZ: bodyZ,
       ParamEyeLOpen: mappedEyeLOpen,
       ParamEyeROpen: mappedEyeROpen,
       ParamEyeLSmile: config.mirror ? smileScoreR : smileScoreL,
@@ -489,14 +662,14 @@ export class WebcamFaceTracker {
     };
 
     // Per-channel One-Euro Adaptive Low-Pass Filtering
-    // Speech syllables move at 4-7 Hz, so Mouth channels get extra velocity-adaptive responsiveness!
+    // Speech syllables move at 5-8 Hz, so Mouth channels get ultra-snappy velocity-adaptive filtering!
     for (const key of Object.keys(target) as ParamId[]) {
       const val = target[key]!;
       let f = this.filters.get(key);
       const isMouth = key.includes('Mouth');
       const isEye = key.includes('Eye');
-      const minC = isMouth ? baseMinCutoff * 2.25 : isEye ? baseMinCutoff * 1.65 : baseMinCutoff;
-      const beta = isMouth ? baseBeta * 2.75 : isEye ? baseBeta * 1.8 : baseBeta;
+      const minC = isMouth ? baseMinCutoff * 2.85 : isEye ? baseMinCutoff * 1.85 : baseMinCutoff * 1.15;
+      const beta = isMouth ? baseBeta * 3.6 : isEye ? baseBeta * 2.0 : baseBeta * 1.25;
       if (!f) {
         f = new OneEuroFilter(minC, beta);
         this.filters.set(key, f);
@@ -520,6 +693,8 @@ export class WebcamFaceTracker {
         eyeBlinkL: blinkL,
         eyeBlinkR: blinkR,
         leanZ: this.smoothedLeanZ,
+        posX: this.smoothedPosX,
+        posY: this.smoothedPosY,
       },
     };
   }

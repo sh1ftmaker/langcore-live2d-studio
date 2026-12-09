@@ -544,10 +544,10 @@ export class Live2DPhysicsEngine {
       }
     }
 
-    // Compute canonical head & body roll angles in radians (CW-positive in canvas +Y-down coords)
+    // Compute canonical head & body roll angles in radians (CW-positive, matched 1:1 with webglRenderer!)
     const totalHeadRollRad =
-      out.ParamBodyAngleZ * 0.52 * DEG2RAD + out.ParamAngleZ * 0.78 * DEG2RAD;
-    const bodyRollRad = out.ParamBodyAngleZ * DEG2RAD;
+      out.ParamBodyAngleZ * 0.68 * DEG2RAD + out.ParamAngleZ * 0.88 * DEG2RAD;
+    const bodyRollRad = out.ParamBodyAngleZ * 0.68 * DEG2RAD;
 
     // 4. Rotational Pendulum & Soft-Body Physics3 Simulation
     if (config.enabled) {

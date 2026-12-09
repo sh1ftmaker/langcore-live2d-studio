@@ -358,6 +358,42 @@ export const TrackingDock: React.FC<TrackingDockProps> = ({
           </div>
         )}
 
+        {/* Pluggable 6-DoF Tracking Solver Selector */}
+        <div
+          className="grid grid-cols-3 gap-1 p-1 rounded-[11px]"
+          style={{
+            background: 'var(--md-sys-color-surface-container)',
+            border: '1px solid var(--md-sys-color-outline-variant)',
+          }}
+          title="Switch real-time head & lip kinematics solver"
+        >
+          {(
+            [
+              { id: 'hybrid6dof', label: '6-DoF Pro' },
+              { id: 'kalido3d', label: 'Kalido 3D' },
+              { id: 'arkit', label: 'ARKit' },
+            ] as const
+          ).map((eng) => {
+            const active = trackingConfig.trackerEngine === eng.id;
+            return (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => onChangeTrackingConfig({ trackerEngine: eng.id })}
+                className="md3-interactive h-6.5 rounded-[8px] text-[10px] font-semibold cursor-pointer truncate px-1"
+                style={{
+                  background: active ? 'var(--md-sys-color-primary-container)' : 'transparent',
+                  color: active
+                    ? 'var(--md-sys-color-on-primary-container)'
+                    : 'var(--md-sys-color-on-surface-variant)',
+                }}
+              >
+                {eng.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div
           className="pt-1.5 border-t flex flex-col gap-0.5"
           style={{ borderColor: 'var(--hig-separator)' }}
@@ -394,25 +430,25 @@ export const TrackingDock: React.FC<TrackingDockProps> = ({
             min={0.05}
             max={0.85}
             step={0.02}
-            defaultValue={0.35}
+            defaultValue={0.26}
             onChange={(v) => onChangeTrackingConfig({ smoothing: v })}
           />
           <StudioSlider
             label={t.headGain}
             value={trackingConfig.headSensitivity}
             min={0.5}
-            max={2.0}
+            max={2.5}
             step={0.05}
-            defaultValue={1.15}
+            defaultValue={1.25}
             onChange={(v) => onChangeTrackingConfig({ headSensitivity: v })}
           />
           <StudioSlider
             label={t.exprGain}
             value={trackingConfig.mouthSensitivity}
             min={0.5}
-            max={2.0}
+            max={2.5}
             step={0.05}
-            defaultValue={1.15}
+            defaultValue={1.25}
             onChange={(v) => onChangeTrackingConfig({ mouthSensitivity: v, eyeSensitivity: v })}
           />
         </div>

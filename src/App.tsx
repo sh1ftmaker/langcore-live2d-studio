@@ -149,12 +149,13 @@ export function App() {
 
   const [trackingConfig, setTrackingConfig] = useState<FaceTrackingConfig>({
     mode: 'cursor',
+    trackerEngine: 'hybrid6dof',
     mirror: true,
     privacyMode: false,
-    smoothing: 0.35,
-    headSensitivity: 1.15,
-    eyeSensitivity: 1.15,
-    mouthSensitivity: 1.15,
+    smoothing: 0.26,
+    headSensitivity: 1.25,
+    eyeSensitivity: 1.25,
+    mouthSensitivity: 1.25,
     showLandmarks: true,
     audioLipSync: false,
   });
@@ -200,6 +201,7 @@ export function App() {
   const isDraggingOrbRef = useRef(false);
   const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
   const leanZoomRef = useRef(0);
+  const headPosPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const prevPointerRef = useRef<{ x: number; y: number; t: number }>({ x: 0, y: 0, t: 0 });
   const activeCharacterRef = useRef<StudioCharacter['id']>(activeCharacterId);
   activeCharacterRef.current = activeCharacterId;
@@ -632,16 +634,16 @@ export function App() {
         const cx = cursorSmoothRef.current.x;
         const cy = cursorSmoothRef.current.y;
 
-        working.ParamAngleX = cx * 24;
-        working.ParamAngleY = cy * 18;
-        working.ParamAngleZ = cx * -7.5;
-        working.ParamBodyAngleX = cx * 9.5;
-        working.ParamBodyAngleY = cy * 4.5;
-        working.ParamBodyAngleZ = cx * -5.5;
-        working.ParamEyeBallX = cx * 0.88;
-        working.ParamEyeBallY = cy * 0.75;
-        working.ParamArmL = -cx * 0.14 + cy * 0.08;
-        working.ParamArmR = cx * 0.14 + cy * 0.08;
+        working.ParamAngleX = cx * 36;
+        working.ParamAngleY = cy * 26;
+        working.ParamAngleZ = cx * -13.5;
+        working.ParamBodyAngleX = cx * 16.5;
+        working.ParamBodyAngleY = cy * 8.5;
+        working.ParamBodyAngleZ = cx * -10.5;
+        working.ParamEyeBallX = cx * 0.92;
+        working.ParamEyeBallY = cy * 0.80;
+        working.ParamArmL = -cx * 0.18 + cy * 0.10;
+        working.ParamArmR = cx * 0.18 + cy * 0.10;
       } else if (mode === 'demo') {
         const t = now / 1000;
         working.ParamAngleX = Math.sin(t * 0.92) * 16 + Math.sin(t * 0.37) * 4;
@@ -797,11 +799,17 @@ export function App() {
         lightRef.current.y = 0.25 + Math.sin(lt * 1.8) * 0.36;
       }
 
-      // Webcam Z-Depth Lean-In smooth parallax zoom
-      const targetLeanZoom = mode === 'webcam' && latestTelemetry?.leanZ ? latestTelemetry.leanZ * 0.2 : 0;
-      leanZoomRef.current = lerp(leanZoomRef.current, targetLeanZoom, 1 - Math.exp(-6 * dt));
+      // Full 6-DoF Webcam Spatial Tracking (Z lean-in zoom + X/Y sway across the stage!)
+      const isWebcamActive = mode === 'webcam' && latestTelemetry?.faceDetected;
+      const targetLeanZoom = isWebcamActive && latestTelemetry?.leanZ ? latestTelemetry.leanZ * 0.24 : 0;
+      const targetPosX = isWebcamActive && latestTelemetry?.posX ? latestTelemetry.posX * 0.095 : 0;
+      const targetPosY = isWebcamActive && latestTelemetry?.posY ? latestTelemetry.posY * 0.065 : 0;
+      const dofAlpha = 1 - Math.exp(-7.5 * dt);
+      leanZoomRef.current = lerp(leanZoomRef.current, targetLeanZoom, dofAlpha);
+      headPosPanRef.current.x = lerp(headPosPanRef.current.x, targetPosX, dofAlpha);
+      headPosPanRef.current.y = lerp(headPosPanRef.current.y, targetPosY, dofAlpha);
 
-      // Smart mobile auto-framing + Ultimate camera choreography + Webcam Lean-In!
+      // Smart mobile auto-framing + Ultimate camera choreography + 6-DoF Webcam Lean/Sway!
       const sheetOpen = isMobileRef.current && mobileSheetRef.current !== null;
       const targetPanYOffset = sheetOpen
         ? mobileSheetRef.current === 'expr' || mobileSheetRef.current === 'params'
@@ -816,8 +824,8 @@ export function App() {
       const effectiveOpts: RenderOptions = {
         ...baseOpts,
         zoom: baseOpts.zoom + sheetAutoOffsetRef.current.zoomAdd + ult.cameraZoomAdd + leanZoomRef.current,
-        panX: baseOpts.panX + ult.cameraPanXAdd,
-        panY: baseOpts.panY + sheetAutoOffsetRef.current.panY + ult.cameraPanYAdd,
+        panX: baseOpts.panX + ult.cameraPanXAdd + headPosPanRef.current.x,
+        panY: baseOpts.panY + sheetAutoOffsetRef.current.panY + ult.cameraPanYAdd + headPosPanRef.current.y,
       };
 
       const moodTint = EXPRESSION_MOOD_TINTS[activeExpressionRef.current] ?? [1, 1, 1];

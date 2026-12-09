@@ -157,9 +157,11 @@ export interface PhysicsConfig {
 }
 
 export type TrackingMode = 'manual' | 'cursor' | 'demo' | 'webcam';
+export type TrackerEngineId = 'hybrid6dof' | 'kalido3d' | 'arkit';
 
 export interface FaceTrackingConfig {
   mode: TrackingMode;
+  trackerEngine: TrackerEngineId;
   mirror: boolean;
   privacyMode: boolean;
   smoothing: number;
@@ -182,6 +184,8 @@ export interface TrackingTelemetry {
   eyeBlinkL: number;
   eyeBlinkR: number;
   leanZ?: number;
+  posX?: number;
+  posY?: number;
   error?: string;
 }
 
@@ -235,10 +239,10 @@ export interface RenderOptions {
 }
 
 export const PARAM_DEFINITIONS: ParamDefinition[] = [
-  // Head
-  { id: 'ParamAngleX', label: 'Angle X', labelZh: '左右转 (X)', group: 'head', min: -30, max: 30, defaultValue: 0, step: 0.5, unit: '°' },
-  { id: 'ParamAngleY', label: 'Angle Y', labelZh: '上下抬 (Y)', group: 'head', min: -30, max: 30, defaultValue: 0, step: 0.5, unit: '°' },
-  { id: 'ParamAngleZ', label: 'Angle Z', labelZh: '倾斜 (Z)', group: 'head', min: -30, max: 30, defaultValue: 0, step: 0.5, unit: '°' },
+  // Head (Expanded Wide-Range 6-DoF Limits)
+  { id: 'ParamAngleX', label: 'Angle X', labelZh: '左右转 (X)', group: 'head', min: -48, max: 48, defaultValue: 0, step: 0.5, unit: '°' },
+  { id: 'ParamAngleY', label: 'Angle Y', labelZh: '上下抬 (Y)', group: 'head', min: -42, max: 42, defaultValue: 0, step: 0.5, unit: '°' },
+  { id: 'ParamAngleZ', label: 'Angle Z', labelZh: '倾斜 (Z)', group: 'head', min: -45, max: 45, defaultValue: 0, step: 0.5, unit: '°' },
 
   // Eyes
   { id: 'ParamEyeLOpen', label: 'Left Eye Open', labelZh: '左眼开合', group: 'eyes', min: 0, max: 1.25, defaultValue: 1, step: 0.01 },
@@ -269,10 +273,10 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamCheekPuff', label: 'Cheek Puff', labelZh: '鼓腮', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamCheek', label: 'Cheek Blush', labelZh: '脸颊红晕', group: 'mouth', min: 0, max: 1, defaultValue: 0.22, step: 0.01 },
 
-  // Body & FX
-  { id: 'ParamBodyAngleX', label: 'Body X', labelZh: '身体左右转', group: 'body', min: -15, max: 15, defaultValue: 0, step: 0.5, unit: '°' },
-  { id: 'ParamBodyAngleY', label: 'Body Y', labelZh: '身体前后仰', group: 'body', min: -10, max: 10, defaultValue: 0, step: 0.5, unit: '°' },
-  { id: 'ParamBodyAngleZ', label: 'Body Z', labelZh: '身体倾斜', group: 'body', min: -12, max: 12, defaultValue: 0, step: 0.5, unit: '°' },
+  // Body & FX (Expanded Expressive Torso Range)
+  { id: 'ParamBodyAngleX', label: 'Body X', labelZh: '身体左右转', group: 'body', min: -28, max: 28, defaultValue: 0, step: 0.5, unit: '°' },
+  { id: 'ParamBodyAngleY', label: 'Body Y', labelZh: '身体前后仰', group: 'body', min: -20, max: 20, defaultValue: 0, step: 0.5, unit: '°' },
+  { id: 'ParamBodyAngleZ', label: 'Body Z', labelZh: '身体倾斜', group: 'body', min: -24, max: 24, defaultValue: 0, step: 0.5, unit: '°' },
   { id: 'ParamArmL', label: 'Left Arm', labelZh: '左臂摆动', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
   { id: 'ParamArmR', label: 'Right Arm', labelZh: '右臂摆动', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
   { id: 'ParamBreath', label: 'Breath', labelZh: '呼吸', group: 'body', min: 0, max: 1, defaultValue: 0.5, step: 0.01 },
