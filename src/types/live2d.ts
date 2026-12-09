@@ -36,6 +36,11 @@ export type ParamId =
   | 'ParamHairFront'
   | 'ParamHairSide1'
   | 'ParamHairSide2'
+  | 'ParamHairSideL1'
+  | 'ParamHairSideL2'
+  | 'ParamHairSideR1'
+  | 'ParamHairSideR2'
+  | 'ParamHairBounceY'
   | 'ParamHairBack1'
   | 'ParamHairBack2'
   | 'ParamAhoge'
@@ -44,7 +49,11 @@ export type ParamId =
   | 'ParamEyeJellyY'
   | 'ParamLashWiggle'
   | 'ParamSkirtSway'
-  | 'ParamRibbonSway';
+  | 'ParamRibbonSway'
+  | 'ParamBustX'
+  | 'ParamBustY'
+  | 'ParamShoulderLift'
+  | 'ParamHipSway';
 
 export type ParamGroupId = 'head' | 'eyes' | 'brows' | 'mouth' | 'body' | 'physics';
 
@@ -136,6 +145,9 @@ export interface PhysicsConfig {
   eyeJellyIntensity: number;
   clothIntensity: number;
   earBounce: number;
+  bustIntensity: number;
+  windStrength: number;
+  gravityStrength: number;
   breathEnabled: boolean;
   breathSpeed: number;
   breathAmp: number;
@@ -169,14 +181,54 @@ export interface TrackingTelemetry {
   jawOpen: number;
   eyeBlinkL: number;
   eyeBlinkR: number;
+  leanZ?: number;
   error?: string;
+}
+
+export interface FaceTelemetryExtended extends TrackingTelemetry {
+  leanZ: number;
+  eyeSpan?: number;
+}
+
+export interface LightRigState {
+  x: number;
+  y: number;
+  z: number;
+  intensity: number;
+  rimIntensity: number;
+  color: [number, number, number];
+  rimColor: [number, number, number];
+  autoOrbit: boolean;
+  preset: 'studio' | 'sunset' | 'cyber' | 'bloodmoon' | 'cursor';
+}
+
+export interface AudioReactiveFrame {
+  active: boolean;
+  rms: number;
+  bass: number;
+  mid: number;
+  high: number;
+  beatPulse: number;
+  bands: Float32Array;
+}
+
+export interface PokeImpulse {
+  partId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  strength: number;
 }
 
 export interface RenderOptions {
   showMeshWireframe: boolean;
   showPivots: boolean;
   showBounds: boolean;
-  backgroundStyle: 'studio' | 'transparent' | 'dark' | 'chroma';
+  backgroundStyle: 'stage' | 'studio' | 'transparent' | 'dark' | 'chroma';
+  fxQuality: 'ultra' | 'balanced' | 'classic';
+  lightOrbVisible: boolean;
+  particlesEnabled: boolean;
   zoom: number;
   panX: number;
   panY: number;
@@ -230,6 +282,11 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamHairFront', label: 'Bangs', labelZh: '前刘海', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamHairSide1', label: 'Side Hair Mid', labelZh: '侧发中段', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamHairSide2', label: 'Side Hair Tip', labelZh: '侧发发梢', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHairSideL1', label: 'Side Hair L Mid', labelZh: '左侧发中段', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHairSideL2', label: 'Side Hair L Tip', labelZh: '左侧发发梢', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHairSideR1', label: 'Side Hair R Mid', labelZh: '右侧发中段', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHairSideR2', label: 'Side Hair R Tip', labelZh: '右侧发发梢', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHairBounceY', label: 'Hair Bounce Y', labelZh: '发丝纵弹', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamHairBack1', label: 'Back Hair Mid', labelZh: '后发中段', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamHairBack2', label: 'Back Hair Tip', labelZh: '后发发尾', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamAhoge', label: 'Ahoge', labelZh: '呆毛', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
@@ -239,6 +296,10 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamLashWiggle', label: 'Lash Wiggle', labelZh: '睫毛微颤', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamSkirtSway', label: 'Skirt', labelZh: '裙摆', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
   { id: 'ParamRibbonSway', label: 'Ribbon', labelZh: '飘带与腰包', group: 'physics', min: -1.2, max: 1.2, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamBustX', label: 'Bust Sway X', labelZh: '胸部水平', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamBustY', label: 'Bust Bounce Y', labelZh: '胸部弹性', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamShoulderLift', label: 'Shoulder Lift', labelZh: '肩部起伏', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
+  { id: 'ParamHipSway', label: 'Hip Sway', labelZh: '胯部律动', group: 'physics', min: -1.25, max: 1.25, defaultValue: 0, step: 0.01, readOnlyPhysics: true },
 ];
 
 export function createDefaultParams(): ParamValues {

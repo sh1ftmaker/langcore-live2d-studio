@@ -1,5 +1,11 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import type { FaceTrackingConfig, ParamId, ParamValues, TrackingTelemetry } from '../types/live2d';
+import type {
+  AudioReactiveFrame,
+  FaceTrackingConfig,
+  ParamId,
+  ParamValues,
+  TrackingTelemetry,
+} from '../types/live2d';
 import { OneEuroFilter } from './bezierWarp';
 
 interface CalibrationOffsets {
@@ -10,6 +16,7 @@ interface CalibrationOffsets {
   lipGap: number;
   lipWidth: number;
   mouthForm: number;
+  eyeSpan: number;
 }
 
 export interface AudioLipSyncFrame {
@@ -82,8 +89,10 @@ export class WebcamFaceTracker {
     lipGap: 0.02,
     lipWidth: 0.56,
     mouthForm: 0,
+    eyeSpan: 0.16,
   };
-  private lastRawPose = {
+  private hasCalibratedEyeSpan = false;
+  private lastRawPose: CalibrationOffsets = {
     yaw: 0,
     pitch: 0,
     roll: 0,
@@ -91,8 +100,11 @@ export class WebcamFaceTracker {
     lipGap: 0.02,
     lipWidth: 0.56,
     mouthForm: 0,
+    eyeSpan: 0.16,
   };
   private filters = new Map<ParamId, OneEuroFilter>();
+  private leanZFilter = new OneEuroFilter(1.2, 0.04);
+  private smoothedLeanZ = 0;
   private smoothed: Partial<ParamValues> = {};
   private latestLandmarks: Array<{ x: number; y: number; z: number }> = [];
 
@@ -137,12 +149,18 @@ export class WebcamFaceTracker {
     this.fpsTimestamp = performance.now();
     this.frameCounter = 0;
     this.filters.clear();
+    this.leanZFilter.reset();
+    this.smoothedLeanZ = 0;
+    this.hasCalibratedEyeSpan = false;
   }
 
   public stop(): void {
     this.running = false;
     this.latestLandmarks = [];
     this.filters.clear();
+    this.leanZFilter.reset();
+    this.smoothedLeanZ = 0;
+    this.hasCalibratedEyeSpan = false;
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
@@ -155,6 +173,7 @@ export class WebcamFaceTracker {
 
   public calibrateNeutral(): void {
     this.calibration = { ...this.lastRawPose };
+    this.hasCalibratedEyeSpan = true;
   }
 
   public getLandmarks(): Array<{ x: number; y: number; z: number }> {
@@ -182,6 +201,7 @@ export class WebcamFaceTracker {
           jawOpen: 0,
           eyeBlinkL: 0,
           eyeBlinkR: 0,
+          leanZ: 0,
         },
       };
     }
@@ -201,6 +221,7 @@ export class WebcamFaceTracker {
           jawOpen: this.smoothed.ParamMouthOpenY ?? 0,
           eyeBlinkL: 1 - (this.smoothed.ParamEyeLOpen ?? 1),
           eyeBlinkR: 1 - (this.smoothed.ParamEyeROpen ?? 1),
+          leanZ: this.smoothedLeanZ,
         },
       };
     }
@@ -233,6 +254,7 @@ export class WebcamFaceTracker {
           jawOpen: 0,
           eyeBlinkL: 0,
           eyeBlinkR: 0,
+          leanZ: 0,
         },
       };
     }
@@ -267,6 +289,10 @@ export class WebcamFaceTracker {
       return Math.hypot(pa.x - pb.x, pa.y - pb.y);
     };
     const eyeSpan = Math.max(0.03, lmDist(33, 263));
+    if (!this.hasCalibratedEyeSpan) {
+      this.calibration.eyeSpan = eyeSpan;
+      this.hasCalibratedEyeSpan = true;
+    }
     const lipGapNorm = lmDist(13, 14) / eyeSpan; // Inner upper lip (13) to inner lower lip (14)
     const lipWidthNorm = lmDist(61, 291) / eyeSpan; // Left mouth corner (61) to right corner (291)
 
@@ -308,6 +334,7 @@ export class WebcamFaceTracker {
       lipGap: lipGapNorm,
       lipWidth: lipWidthNorm,
       mouthForm: rawFormUnbiased,
+      eyeSpan,
     };
 
     const mirrorSign = config.mirror ? -1 : 1;
@@ -316,8 +343,16 @@ export class WebcamFaceTracker {
     const mouthSens = config.mouthSensitivity;
 
     const yawDeg = clamp((rawYaw - this.calibration.yaw) * 1.18 * headSens * mirrorSign, -30, 30);
-    const pitchDeg = clamp(-(rawPitch - this.calibration.pitch) * 1.28 * headSens, -30, 30);
+    // Fixed pitch sign: looking DOWN -> negative ParamAngleY (avatar looks down); looking UP -> positive ParamAngleY
+    const pitchDeg = clamp((rawPitch - this.calibration.pitch) * 1.28 * headSens, -30, 30);
     const rollDeg = clamp((rawRoll - this.calibration.roll) * 1.08 * headSens * mirrorSign, -30, 30);
+
+    // Calibrated Z-depth lean-in from inter-ocular span ratio
+    const baseMinCutoff = 0.65 + (1 - config.smoothing) * 3.8;
+    const baseBeta = 0.02 + (1 - config.smoothing) * 0.14;
+    this.leanZFilter.setParams(baseMinCutoff * 0.85, baseBeta * 0.8);
+    const rawLeanZ = clamp(eyeSpan / Math.max(0.04, this.calibration.eyeSpan) - 1.0, -0.35, 0.45);
+    this.smoothedLeanZ = this.leanZFilter.filter(rawLeanZ, dt);
 
     // Eyes
     const blinkL = bs.eyeBlinkLeft ?? 0;
@@ -427,7 +462,7 @@ export class WebcamFaceTracker {
       ParamAngleY: pitchDeg,
       ParamAngleZ: rollDeg,
       ParamBodyAngleX: clamp(yawDeg * 0.36, -15, 15),
-      ParamBodyAngleY: clamp(pitchDeg * 0.22, -10, 10),
+      ParamBodyAngleY: clamp(pitchDeg * 0.22 + this.smoothedLeanZ * 5.0, -10, 10),
       ParamBodyAngleZ: clamp(rollDeg * 0.4, -12, 12),
       ParamEyeLOpen: mappedEyeLOpen,
       ParamEyeROpen: mappedEyeROpen,
@@ -455,9 +490,6 @@ export class WebcamFaceTracker {
 
     // Per-channel One-Euro Adaptive Low-Pass Filtering
     // Speech syllables move at 4-7 Hz, so Mouth channels get extra velocity-adaptive responsiveness!
-    const baseMinCutoff = 0.65 + (1 - config.smoothing) * 3.8;
-    const baseBeta = 0.02 + (1 - config.smoothing) * 0.14;
-
     for (const key of Object.keys(target) as ParamId[]) {
       const val = target[key]!;
       let f = this.filters.get(key);
@@ -487,10 +519,27 @@ export class WebcamFaceTracker {
         jawOpen: mouthOpenY,
         eyeBlinkL: blinkL,
         eyeBlinkR: blinkR,
+        leanZ: this.smoothedLeanZ,
       },
     };
   }
 }
+
+const DEMO_BPM = 118;
+const DEMO_STEP_SEC = 60 / DEMO_BPM / 4; // 16th-note step duration (~0.1271s)
+// Tasteful lo-fi / synthwave bass & arp notes in C minor 9 / Ab maj7 / Fm7 / G7sus4
+const DEMO_BASS_HZ = [
+  65.41, 0, 65.41, 0, 65.41, 0, 77.78, 0,
+  51.91, 0, 51.91, 0, 58.27, 0, 65.41, 0,
+  43.65, 0, 43.65, 0, 43.65, 0, 51.91, 0,
+  49.0, 0, 49.0, 0, 58.27, 0, 61.74, 0,
+];
+const DEMO_ARP_HZ = [
+  261.63, 311.13, 392.0, 466.16, 523.25, 466.16, 392.0, 311.13,
+  207.65, 261.63, 311.13, 392.0, 415.3, 392.0, 311.13, 261.63,
+  174.61, 207.65, 261.63, 311.13, 349.23, 311.13, 261.63, 207.65,
+  196.0, 261.63, 293.66, 392.0, 349.23, 293.66, 261.63, 246.94,
+];
 
 export class AudioLipSyncAnalyzer {
   private ctx: AudioContext | null = null;
@@ -498,12 +547,32 @@ export class AudioLipSyncAnalyzer {
   private stream: MediaStream | null = null;
   private timeData: Uint8Array<ArrayBuffer> | null = null;
   private freqData: Uint8Array<ArrayBuffer> | null = null;
+  private micActive = false;
+
+  // Lip-sync formant smoothers
   private smoothOpen = 0;
   private smoothForm = 0.18;
   private smoothFunnel = 0;
   private smoothPucker = 0;
   private smoothShrug = 0;
   private smoothPress = 0;
+
+  // 32-band spectrum & spectral-flux bass beat detector
+  private reactiveBands = new Float32Array(32);
+  private prevBass = 0;
+  private bassAvg = 0.08;
+  private beatPulse = 0;
+  private lastReactiveMs = performance.now();
+  private lastBeatMs = 0;
+
+  // Built-in 118 BPM synthwave demo beat state
+  private demoBeatActive = false;
+  private demoBus: GainNode | null = null;
+  private demoOutGain: GainNode | null = null;
+  private demoNoiseBuf: AudioBuffer | null = null;
+  private demoTimerId: number | null = null;
+  private demoNextStepTime = 0;
+  private demoStepIndex = 0;
 
   public async start(): Promise<void> {
     this.stop();
@@ -516,9 +585,271 @@ export class AudioLipSyncAnalyzer {
     src.connect(this.analyser);
     this.timeData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
     this.freqData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+    this.micActive = true;
+    this.lastReactiveMs = performance.now();
+  }
+
+  public startDemoBeat(): void {
+    this.stop();
+    const ctx = new AudioContext();
+    this.ctx = ctx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.45;
+    this.analyser = analyser;
+
+    // Full-scale synth bus feeds AnalyserNode cleanly; low-volume gain (0.14) feeds speakers gently
+    const bus = ctx.createGain();
+    bus.gain.value = 0.92;
+    const outGain = ctx.createGain();
+    outGain.gain.value = 0.14;
+
+    bus.connect(analyser);
+    bus.connect(outGain);
+    outGain.connect(ctx.destination);
+
+    this.demoBus = bus;
+    this.demoOutGain = outGain;
+    this.timeData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    this.freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+
+    // Pre-generate short white noise buffer for snare / hi-hat
+    const noiseLen = Math.floor(ctx.sampleRate * 0.2);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.demoNoiseBuf = noiseBuf;
+
+    this.demoBeatActive = true;
+    this.demoStepIndex = 0;
+    this.demoNextStepTime = ctx.currentTime + 0.04;
+    this.lastReactiveMs = performance.now();
+
+    this.scheduleDemoNotes();
+    this.demoTimerId = window.setInterval(() => {
+      this.scheduleDemoNotes();
+    }, 40);
+  }
+
+  public stopDemoBeat(): void {
+    if (!this.demoBeatActive) return;
+    this.demoBeatActive = false;
+    if (this.demoTimerId !== null) {
+      window.clearInterval(this.demoTimerId);
+      this.demoTimerId = null;
+    }
+    if (this.demoBus) {
+      try {
+        this.demoBus.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+      this.demoBus = null;
+    }
+    if (this.demoOutGain) {
+      try {
+        this.demoOutGain.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+      this.demoOutGain = null;
+    }
+    this.demoNoiseBuf = null;
+    if (!this.micActive) {
+      if (this.ctx) {
+        void this.ctx.close();
+        this.ctx = null;
+      }
+      this.analyser = null;
+      this.timeData = null;
+      this.freqData = null;
+      this.reactiveBands.fill(0);
+      this.beatPulse = 0;
+      this.prevBass = 0;
+    }
+  }
+
+  public isDemoBeatActive(): boolean {
+    return this.demoBeatActive;
+  }
+
+  private scheduleDemoNotes(): void {
+    if (!this.demoBeatActive || !this.ctx || !this.demoBus) return;
+    const lookahead = 0.14;
+    while (this.demoNextStepTime < this.ctx.currentTime + lookahead) {
+      const t = this.demoNextStepTime;
+      const step32 = this.demoStepIndex % 32;
+      const step16 = step32 % 16;
+
+      // Four-on-the-floor warm punchy kick (steps 0, 4, 8, 12) + occasional syncopated ghost (14)
+      if (step16 % 4 === 0) {
+        this.triggerKick(t, 0.95);
+      } else if (step16 === 14 && step32 >= 16) {
+        this.triggerKick(t, 0.42);
+      }
+
+      // Soft lo-fi snare on 4 & 12
+      if (step16 === 4 || step16 === 12) {
+        this.triggerSnare(t, 0.42);
+      }
+
+      // Crisp off-beat hi-hats
+      if (step16 % 2 === 0) {
+        this.triggerHat(t, step16 % 4 === 2 ? 0.24 : 0.11);
+      }
+
+      // Warm analog sub/bass pulse
+      const bassHz = DEMO_BASS_HZ[step32];
+      if (bassHz > 0) {
+        this.triggerBass(t, bassHz, DEMO_STEP_SEC * 1.65);
+      }
+
+      // Dreamy synthwave arpeggio pluck
+      const arpHz = DEMO_ARP_HZ[step32];
+      if (arpHz > 0) {
+        this.triggerArp(t, arpHz, DEMO_STEP_SEC * 1.4, step16 % 4 === 0 ? 0.22 : 0.15);
+      }
+
+      this.demoNextStepTime += DEMO_STEP_SEC;
+      this.demoStepIndex = (this.demoStepIndex + 1) % 32;
+    }
+  }
+
+  private triggerKick(time: number, amp: number): void {
+    if (!this.ctx || !this.demoBus) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(138, time);
+    osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(amp, time + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.22);
+    osc.connect(gain);
+    gain.connect(this.demoBus);
+    osc.start(time);
+    osc.stop(time + 0.24);
+  }
+
+  private triggerSnare(time: number, amp: number): void {
+    if (!this.ctx || !this.demoBus || !this.demoNoiseBuf) return;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.demoNoiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1850, time);
+    filter.Q.setValueAtTime(0.85, time);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(amp, time);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.demoBus);
+    noise.start(time);
+    noise.stop(time + 0.16);
+
+    const body = this.ctx.createOscillator();
+    const bGain = this.ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(190, time);
+    body.frequency.exponentialRampToValueAtTime(115, time + 0.07);
+    bGain.gain.setValueAtTime(amp * 0.45, time);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
+    body.connect(bGain);
+    bGain.connect(this.demoBus);
+    body.start(time);
+    body.stop(time + 0.09);
+  }
+
+  private triggerHat(time: number, amp: number): void {
+    if (!this.ctx || !this.demoBus || !this.demoNoiseBuf) return;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.demoNoiseBuf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(6800, time);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(amp, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
+    noise.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.demoBus);
+    noise.start(time);
+    noise.stop(time + 0.055);
+  }
+
+  private triggerBass(time: number, freq: number, dur: number): void {
+    if (!this.ctx || !this.demoBus) return;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, time);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, time);
+    lp.frequency.exponentialRampToValueAtTime(170, time + dur);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(0.32, time + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.demoBus);
+    osc.start(time);
+    osc.stop(time + dur + 0.02);
+  }
+
+  private triggerArp(time: number, freq: number, dur: number, amp: number): void {
+    if (!this.ctx || !this.demoBus) return;
+    const osc = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, time);
+    lp.frequency.exponentialRampToValueAtTime(780, time + dur);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(amp, time + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.demoBus);
+    osc.start(time);
+    osc.stop(time + dur + 0.02);
   }
 
   public stop(): void {
+    this.micActive = false;
+    if (this.demoBeatActive) {
+      this.demoBeatActive = false;
+      if (this.demoTimerId !== null) {
+        window.clearInterval(this.demoTimerId);
+        this.demoTimerId = null;
+      }
+      if (this.demoBus) {
+        try {
+          this.demoBus.disconnect();
+        } catch {
+          // ignore
+        }
+        this.demoBus = null;
+      }
+      if (this.demoOutGain) {
+        try {
+          this.demoOutGain.disconnect();
+        } catch {
+          // ignore
+        }
+        this.demoOutGain = null;
+      }
+      this.demoNoiseBuf = null;
+    }
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
@@ -536,6 +867,10 @@ export class AudioLipSyncAnalyzer {
     this.smoothPucker = 0;
     this.smoothShrug = 0;
     this.smoothPress = 0;
+    this.reactiveBands.fill(0);
+    this.prevBass = 0;
+    this.bassAvg = 0.08;
+    this.beatPulse = 0;
   }
 
   /**
@@ -543,7 +878,7 @@ export class AudioLipSyncAnalyzer {
    * I/E (high-mid F2), and S/SH/F sibilants so microphone speech produces natural multi-shape talking!
    */
   public getLipSyncFrame(): AudioLipSyncFrame {
-    if (!this.analyser || !this.timeData || !this.freqData || !this.ctx) {
+    if (!this.micActive || !this.analyser || !this.timeData || !this.freqData || !this.ctx) {
       return { active: false, open: 0, form: 0.18, funnel: 0, pucker: 0, shrug: 0, press: 0 };
     }
     this.analyser.getByteTimeDomainData(this.timeData);
@@ -606,6 +941,95 @@ export class AudioLipSyncAnalyzer {
       pucker: this.smoothPucker,
       shrug: this.smoothShrug,
       press: this.smoothPress,
+    };
+  }
+
+  /**
+   * 32-band log-spaced spectrum + spectral-flux bass beat onset detector.
+   * Works identically for both live microphone input and built-in 118 BPM demo synth beat.
+   */
+  public getReactiveFrame(): AudioReactiveFrame {
+    const now = performance.now();
+    const dt = clamp((now - this.lastReactiveMs) / 1000, 0.001, 0.1);
+    this.lastReactiveMs = now;
+
+    if (!this.analyser || !this.timeData || !this.freqData || !this.ctx) {
+      for (let i = 0; i < 32; i++) {
+        this.reactiveBands[i] *= Math.exp(-dt * 12);
+      }
+      this.beatPulse *= Math.exp(-dt * 10);
+      return {
+        active: false,
+        rms: 0,
+        bass: 0,
+        mid: 0,
+        high: 0,
+        beatPulse: this.beatPulse,
+        bands: this.reactiveBands,
+      };
+    }
+
+    this.analyser.getByteTimeDomainData(this.timeData);
+    this.analyser.getByteFrequencyData(this.freqData);
+
+    let sumSq = 0;
+    for (let i = 0; i < this.timeData.length; i++) {
+      const n = (this.timeData[i] - 128) / 128;
+      sumSq += n * n;
+    }
+    const rms = clamp(Math.sqrt(sumSq / this.timeData.length) * 2.4, 0, 1);
+
+    const binHz = this.ctx.sampleRate / this.analyser.fftSize;
+    const maxBin = this.freqData.length - 1;
+    const bandEnergy = (loHz: number, hiHz: number): number => {
+      const i0 = Math.max(1, Math.floor(loHz / binHz));
+      const i1 = Math.min(maxBin, Math.max(i0, Math.ceil(hiHz / binHz)));
+      let acc = 0;
+      for (let i = i0; i <= i1; i++) acc += this.freqData![i];
+      return acc / ((i1 - i0 + 1) * 255);
+    };
+
+    const bass = clamp(bandEnergy(40, 220) * 1.15, 0, 1);
+    const mid = clamp(bandEnergy(220, 2000) * 1.25, 0, 1);
+    const high = clamp(bandEnergy(2000, 10000) * 1.45, 0, 1);
+
+    // 32 log-spaced frequency bands (45 Hz .. 12000 Hz)
+    const minFreq = 45;
+    const maxFreq = Math.min(12000, this.ctx.sampleRate * 0.45);
+    const logRatio = maxFreq / minFreq;
+    for (let b = 0; b < 32; b++) {
+      const fLo = minFreq * Math.pow(logRatio, b / 32);
+      const fHi = minFreq * Math.pow(logRatio, (b + 1) / 32);
+      const val = clamp(bandEnergy(fLo, fHi) * (1.05 + b * 0.015), 0, 1);
+      // Crisp attack, smooth silky release for visualizer bars
+      const prev = this.reactiveBands[b];
+      const rate = val > prev ? 0.65 : 1 - Math.exp(-dt * 11);
+      this.reactiveBands[b] = prev + (val - prev) * rate;
+    }
+
+    // Spectral-flux bass onset detector with adaptive threshold & refractory cooldown
+    const bassFlux = Math.max(0, bass - this.prevBass);
+    this.prevBass = bass;
+    this.bassAvg += (bass - this.bassAvg) * clamp(dt * 2.5, 0.01, 0.25);
+
+    const threshold = Math.max(0.055, this.bassAvg * 0.36);
+    if (bassFlux > threshold && bass > 0.16 && now - this.lastBeatMs > 180) {
+      const strength = clamp(0.55 + bassFlux * 2.4, 0, 1);
+      this.beatPulse = Math.max(this.beatPulse, strength);
+      this.lastBeatMs = now;
+    } else {
+      this.beatPulse *= Math.exp(-dt * 7.8);
+      if (this.beatPulse < 0.005) this.beatPulse = 0;
+    }
+
+    return {
+      active: this.micActive || this.demoBeatActive,
+      rms,
+      bass,
+      mid,
+      high,
+      beatPulse: this.beatPulse,
+      bands: this.reactiveBands,
     };
   }
 

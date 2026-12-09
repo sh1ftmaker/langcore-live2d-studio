@@ -55,6 +55,7 @@ export interface TranslationDict {
   snapshot: string;
   toggleTheme: string;
   switchLanguage: string;
+  bgStage: string;
   bgStudio: string;
   bgDark: string;
   bgTransparent: string;
@@ -63,6 +64,9 @@ export interface TranslationDict {
   recenter: string;
   zoomIn: string;
   zoomOut: string;
+  lightOrb: string;
+  demoBeat: string;
+  fxQuality: string;
   // Expressions & vowels
   expressions: string;
   expressionsTitle: string;
@@ -113,6 +117,9 @@ export interface TranslationDict {
   eyeJelly: string;
   clothIntensity: string;
   earBounce: string;
+  bustPhysics: string;
+  windStrength: string;
+  gravityStrength: string;
   breathSpeed: string;
   blinkInterval: string;
   maskBadge: string;
@@ -148,6 +155,8 @@ export interface TranslationDict {
   exprNames: Record<string, string>;
   // Characters
   charNames: Record<StudioCharacter['id'], { name: string; studioTitle: string }>;
+  // Ultimate FX Buttons per character
+  ultimateBtn: Record<StudioCharacter['id'], string>;
   // Params
   paramLabels: Record<ParamId, string>;
 }
@@ -162,6 +171,7 @@ const ZH_CN: TranslationDict = {
   snapshot: '快照',
   toggleTheme: '切换明暗主题',
   switchLanguage: '切换语言',
+  bgStage: '舞台',
   bgStudio: '网格',
   bgDark: '暗夜',
   bgTransparent: '透明',
@@ -170,6 +180,9 @@ const ZH_CN: TranslationDict = {
   recenter: '居中',
   zoomIn: '放大画布',
   zoomOut: '缩小画布',
+  lightOrb: '补光灯',
+  demoBeat: '节拍',
+  fxQuality: '特效画质',
   expressions: '表情',
   expressionsTitle: '表情与口型',
   vowels: '口型',
@@ -216,6 +229,9 @@ const ZH_CN: TranslationDict = {
   eyeJelly: '果冻眼',
   clothIntensity: '布料裙摆',
   earBounce: '头饰弹性',
+  bustPhysics: '胸部弹性',
+  windStrength: '微风风力',
+  gravityStrength: '重力强度',
   breathSpeed: '呼吸速率',
   blinkInterval: '眨眼间隔',
   maskBadge: '蒙版',
@@ -267,6 +283,12 @@ const ZH_CN: TranslationDict = {
     punk: { name: '朋克', studioTitle: '朋克 Live2D Studio' },
     langcore: { name: '语核酱', studioTitle: '语核酱 Studio' },
   },
+  ultimateBtn: {
+    knight: '圣光誓约',
+    goth: '血月圆舞',
+    punk: '霓虹超载',
+    langcore: '核能共鸣',
+  },
   paramLabels: {
     ParamAngleX: '左右转 (X)',
     ParamAngleY: '上下抬 (Y)',
@@ -303,6 +325,11 @@ const ZH_CN: TranslationDict = {
     ParamHairFront: '刘海摆动',
     ParamHairSide1: '侧发中段',
     ParamHairSide2: '侧发尾段',
+    ParamHairSideL1: '左侧发中段',
+    ParamHairSideL2: '左侧发尾段',
+    ParamHairSideR1: '右侧发中段',
+    ParamHairSideR2: '右侧发尾段',
+    ParamHairBounceY: '发丝纵弹',
     ParamHairBack1: '后发中段',
     ParamHairBack2: '后发尾段',
     ParamAhoge: '呆毛弹性',
@@ -313,6 +340,10 @@ const ZH_CN: TranslationDict = {
     ParamLashWiggle: '睫毛微颤',
     ParamSkirtSway: '裙摆物理',
     ParamRibbonSway: '飘带物理',
+    ParamBustX: '胸部水平',
+    ParamBustY: '胸部弹性',
+    ParamShoulderLift: '肩部起伏',
+    ParamHipSway: '胯部律动',
   },
 };
 
@@ -326,6 +357,7 @@ const ZH_TW: TranslationDict = {
   snapshot: '快照',
   toggleTheme: '切換明暗主題',
   switchLanguage: '切換語言',
+  bgStage: '舞台',
   bgStudio: '網格',
   bgDark: '暗夜',
   bgTransparent: '透明',
@@ -334,6 +366,9 @@ const ZH_TW: TranslationDict = {
   recenter: '置中',
   zoomIn: '放大畫布',
   zoomOut: '縮小畫布',
+  lightOrb: '補光燈',
+  demoBeat: '節拍',
+  fxQuality: '特效畫質',
   expressions: '表情',
   expressionsTitle: '表情與口型',
   vowels: '口型',
@@ -380,6 +415,9 @@ const ZH_TW: TranslationDict = {
   eyeJelly: '果凍眼',
   clothIntensity: '布料裙襬',
   earBounce: '頭飾彈性',
+  bustPhysics: '胸部彈性',
+  windStrength: '微風風力',
+  gravityStrength: '重力強度',
   breathSpeed: '呼吸速率',
   blinkInterval: '眨眼間隔',
   maskBadge: '遮罩',
@@ -431,6 +469,12 @@ const ZH_TW: TranslationDict = {
     punk: { name: '龐克', studioTitle: '龐克 Live2D Studio' },
     langcore: { name: '語核醬', studioTitle: '語核醬 Studio' },
   },
+  ultimateBtn: {
+    knight: '聖光誓約',
+    goth: '血月圓舞',
+    punk: '霓虹超載',
+    langcore: '核能共鳴',
+  },
   paramLabels: {
     ParamAngleX: '左右轉 (X)',
     ParamAngleY: '上下抬 (Y)',
@@ -467,6 +511,11 @@ const ZH_TW: TranslationDict = {
     ParamHairFront: '瀏海擺動',
     ParamHairSide1: '側髮中段',
     ParamHairSide2: '側髮尾段',
+    ParamHairSideL1: '左側髮中段',
+    ParamHairSideL2: '左側髮尾段',
+    ParamHairSideR1: '右側髮中段',
+    ParamHairSideR2: '右側髮尾段',
+    ParamHairBounceY: '髮絲縱彈',
     ParamHairBack1: '後髮中段',
     ParamHairBack2: '後髮尾段',
     ParamAhoge: '呆毛彈性',
@@ -477,6 +526,10 @@ const ZH_TW: TranslationDict = {
     ParamLashWiggle: '睫毛微顫',
     ParamSkirtSway: '裙襬物理',
     ParamRibbonSway: '飄帶物理',
+    ParamBustX: '胸部水平',
+    ParamBustY: '胸部彈性',
+    ParamShoulderLift: '肩部起伏',
+    ParamHipSway: '胯部律動',
   },
 };
 
@@ -490,6 +543,7 @@ const EN: TranslationDict = {
   snapshot: 'Snap',
   toggleTheme: 'Toggle theme',
   switchLanguage: 'Language',
+  bgStage: 'Stage',
   bgStudio: 'Grid',
   bgDark: 'Dark',
   bgTransparent: 'Alpha',
@@ -498,6 +552,9 @@ const EN: TranslationDict = {
   recenter: 'Reset',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
+  lightOrb: 'Light Orb',
+  demoBeat: 'Beat',
+  fxQuality: 'FX Quality',
   expressions: 'Expressions',
   expressionsTitle: 'Expressions & Lips',
   vowels: 'Vowels',
@@ -544,6 +601,9 @@ const EN: TranslationDict = {
   eyeJelly: 'Eye Jelly',
   clothIntensity: 'Cloth Sway',
   earBounce: 'Acc Bounce',
+  bustPhysics: 'Bust Physics',
+  windStrength: 'Wind Gust',
+  gravityStrength: 'Gravity',
   breathSpeed: 'Breath Rate',
   blinkInterval: 'Blink Interval',
   maskBadge: 'Mask',
@@ -595,6 +655,12 @@ const EN: TranslationDict = {
     punk: { name: 'Punk', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: 'LangCore', studioTitle: 'LangCore Studio' },
   },
+  ultimateBtn: {
+    knight: 'Royal Oath',
+    goth: 'Blood Moon',
+    punk: 'Overdrive',
+    langcore: 'Resonance',
+  },
   paramLabels: {
     ParamAngleX: 'Head Yaw (X)',
     ParamAngleY: 'Head Pitch (Y)',
@@ -631,6 +697,11 @@ const EN: TranslationDict = {
     ParamHairFront: 'Bangs Sway',
     ParamHairSide1: 'Side Hair Mid',
     ParamHairSide2: 'Side Hair Tip',
+    ParamHairSideL1: 'Side Hair L Mid',
+    ParamHairSideL2: 'Side Hair L Tip',
+    ParamHairSideR1: 'Side Hair R Mid',
+    ParamHairSideR2: 'Side Hair R Tip',
+    ParamHairBounceY: 'Hair Bounce Y',
     ParamHairBack1: 'Back Hair Mid',
     ParamHairBack2: 'Back Hair Tip',
     ParamAhoge: 'Ahoge Bounce',
@@ -641,6 +712,10 @@ const EN: TranslationDict = {
     ParamLashWiggle: 'Lash Wiggle',
     ParamSkirtSway: 'Skirt Sway',
     ParamRibbonSway: 'Ribbon Sway',
+    ParamBustX: 'Bust Sway X',
+    ParamBustY: 'Bust Bounce Y',
+    ParamShoulderLift: 'Shoulder Lift',
+    ParamHipSway: 'Hip Sway',
   },
 };
 
@@ -654,6 +729,7 @@ const JA: TranslationDict = {
   snapshot: '撮影',
   toggleTheme: 'テーマ切替',
   switchLanguage: '言語切替',
+  bgStage: 'ステージ',
   bgStudio: 'グリッド',
   bgDark: 'ダーク',
   bgTransparent: '透過',
@@ -662,6 +738,9 @@ const JA: TranslationDict = {
   recenter: '中央',
   zoomIn: '拡大',
   zoomOut: '縮小',
+  lightOrb: 'ライト',
+  demoBeat: 'ビート',
+  fxQuality: 'FX品質',
   expressions: '表情',
   expressionsTitle: '表情・口形',
   vowels: '口形',
@@ -708,6 +787,9 @@ const JA: TranslationDict = {
   eyeJelly: '瞳ぷるぷる',
   clothIntensity: '衣装の揺れ',
   earBounce: '装飾の弾み',
+  bustPhysics: '胸揺れ',
+  windStrength: '風力',
+  gravityStrength: '重力',
   breathSpeed: '呼吸速度',
   blinkInterval: 'まばたき間隔',
   maskBadge: 'マスク',
@@ -759,6 +841,12 @@ const JA: TranslationDict = {
     punk: { name: 'パンク', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: '語核ちゃん', studioTitle: 'LangCore Studio' },
   },
+  ultimateBtn: {
+    knight: '聖光の誓い',
+    goth: '紅月ワルツ',
+    punk: 'オーバードライブ',
+    langcore: 'コア共鳴',
+  },
   paramLabels: {
     ParamAngleX: '角度 X',
     ParamAngleY: '角度 Y',
@@ -795,6 +883,11 @@ const JA: TranslationDict = {
     ParamHairFront: '前髪揺れ',
     ParamHairSide1: '横髪 中段',
     ParamHairSide2: '横髪 毛先',
+    ParamHairSideL1: '左横髪 中段',
+    ParamHairSideL2: '左横髪 毛先',
+    ParamHairSideR1: '右横髪 中段',
+    ParamHairSideR2: '右横髪 毛先',
+    ParamHairBounceY: '髪 縦揺れ',
     ParamHairBack1: '後髪 中段',
     ParamHairBack2: '後髪 毛先',
     ParamAhoge: 'アホ毛',
@@ -805,6 +898,10 @@ const JA: TranslationDict = {
     ParamLashWiggle: 'まつ毛揺れ',
     ParamSkirtSway: 'スカート揺れ',
     ParamRibbonSway: 'リボン揺れ',
+    ParamBustX: '胸揺れ X',
+    ParamBustY: '胸揺れ Y',
+    ParamShoulderLift: '肩の上下',
+    ParamHipSway: '腰の揺れ',
   },
 };
 
@@ -818,6 +915,7 @@ const KO: TranslationDict = {
   snapshot: '스냅샷',
   toggleTheme: '테마 전환',
   switchLanguage: '언어 변경',
+  bgStage: '스테이지',
   bgStudio: '그리드',
   bgDark: '다크',
   bgTransparent: '투명',
@@ -826,6 +924,9 @@ const KO: TranslationDict = {
   recenter: '중앙',
   zoomIn: '확대',
   zoomOut: '축소',
+  lightOrb: '조명',
+  demoBeat: '비트',
+  fxQuality: 'FX 품질',
   expressions: '표정',
   expressionsTitle: '표정 및 입모양',
   vowels: '입모양',
@@ -872,6 +973,9 @@ const KO: TranslationDict = {
   eyeJelly: '눈동자 젤리',
   clothIntensity: '의상 흔들림',
   earBounce: '장식 탄성',
+  bustPhysics: '가슴 물리',
+  windStrength: '바람 세기',
+  gravityStrength: '중력',
   breathSpeed: '호흡 속도',
   blinkInterval: '깜박임 간격',
   maskBadge: '마스크',
@@ -923,6 +1027,12 @@ const KO: TranslationDict = {
     punk: { name: '펑크', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: '랑코어', studioTitle: 'LangCore Studio' },
   },
+  ultimateBtn: {
+    knight: '성광의 맹세',
+    goth: '블러드 문',
+    punk: '오버드라이브',
+    langcore: '코어 공명',
+  },
   paramLabels: {
     ParamAngleX: '고개 좌우 (X)',
     ParamAngleY: '고개 상하 (Y)',
@@ -959,6 +1069,11 @@ const KO: TranslationDict = {
     ParamHairFront: '앞머리 흔들림',
     ParamHairSide1: '옆머리 중단',
     ParamHairSide2: '옆머리 끝단',
+    ParamHairSideL1: '왼쪽 옆머리 중단',
+    ParamHairSideL2: '왼쪽 옆머리 끝단',
+    ParamHairSideR1: '오른쪽 옆머리 중단',
+    ParamHairSideR2: '오른쪽 옆머리 끝단',
+    ParamHairBounceY: '머리 상하 탄성',
     ParamHairBack1: '뒷머리 중단',
     ParamHairBack2: '뒷머리 끝단',
     ParamAhoge: '바보털 탄성',
@@ -969,6 +1084,10 @@ const KO: TranslationDict = {
     ParamLashWiggle: '속눈썹 떨림',
     ParamSkirtSway: '치마 흔들림',
     ParamRibbonSway: '리본 흔들림',
+    ParamBustX: '가슴 좌우',
+    ParamBustY: '가슴 탄성',
+    ParamShoulderLift: '어깨 들림',
+    ParamHipSway: '골반 스웨이',
   },
 };
 
@@ -1017,6 +1136,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLocale,
       t,
       getBgLabel: (bg) => {
+        if (bg === 'stage') return t.bgStage;
         if (bg === 'studio') return t.bgStudio;
         if (bg === 'dark') return t.bgDark;
         if (bg === 'transparent') return t.bgTransparent;

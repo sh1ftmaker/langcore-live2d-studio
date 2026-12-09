@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { Maximize2, ZoomIn, ZoomOut, Sparkles, Sun } from 'lucide-react';
 import {
   createDefaultParams,
   EXPRESSION_PRESETS,
   STUDIO_CHARACTERS,
   type FaceTrackingConfig,
+  type LightRigState,
   type ParamId,
   type ParamValues,
   type PhysicsConfig,
@@ -18,11 +19,70 @@ import {
 import { Live2DPhysicsEngine } from './engine/physics';
 import { Live2DWebGLRenderer } from './engine/webglRenderer';
 import { AudioLipSyncAnalyzer, WebcamFaceTracker } from './engine/faceTracker';
+import { FacialGestureDetector, UltimateDirector } from './engine/gestureTriggers';
 import { TopToolbar } from './components/TopToolbar';
 import { TrackingDock } from './components/TrackingDock';
 import { InspectorPanel } from './components/InspectorPanel';
 import { MobileStudioChrome, type MobileSheetId } from './components/MobileStudioChrome';
 import { useI18n } from './i18n/translations';
+
+const CHARACTER_LIGHT_PRESETS: Record<StudioCharacter['id'], LightRigState> = {
+  knight: {
+    x: -0.45,
+    y: 0.58,
+    z: 0.9,
+    intensity: 0.78,
+    rimIntensity: 0.85,
+    color: [1.0, 0.96, 0.86],
+    rimColor: [1.0, 0.86, 0.44],
+    autoOrbit: false,
+    preset: 'studio',
+  },
+  goth: {
+    x: 0.32,
+    y: 0.62,
+    z: 0.85,
+    intensity: 0.72,
+    rimIntensity: 0.92,
+    color: [0.92, 0.90, 1.0],
+    rimColor: [0.96, 0.16, 0.36],
+    autoOrbit: false,
+    preset: 'bloodmoon',
+  },
+  punk: {
+    x: -0.52,
+    y: 0.44,
+    z: 0.85,
+    intensity: 0.82,
+    rimIntensity: 0.95,
+    color: [1.0, 0.88, 0.98],
+    rimColor: [1.0, 0.18, 0.74],
+    autoOrbit: false,
+    preset: 'cyber',
+  },
+  langcore: {
+    x: 0.48,
+    y: 0.54,
+    z: 0.92,
+    intensity: 0.76,
+    rimIntensity: 0.88,
+    color: [0.90, 0.98, 1.0],
+    rimColor: [0.24, 0.88, 1.0],
+    autoOrbit: false,
+    preset: 'cyber',
+  },
+};
+
+const EXPRESSION_MOOD_TINTS: Record<string, [number, number, number]> = {
+  default: [1.0, 1.0, 1.0],
+  happy: [1.05, 1.02, 0.95],
+  focused: [0.92, 0.96, 1.06],
+  amused: [1.04, 0.99, 1.03],
+  sleepy: [0.93, 0.92, 1.05],
+  shy: [1.07, 0.95, 0.99],
+  surprised: [1.02, 1.05, 1.08],
+  smug: [1.03, 0.96, 1.06],
+};
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -60,7 +120,10 @@ export function App() {
     showMeshWireframe: false,
     showPivots: false,
     showBounds: false,
-    backgroundStyle: 'studio',
+    backgroundStyle: 'stage',
+    fxQuality: 'ultra',
+    lightOrbVisible: false,
+    particlesEnabled: true,
     zoom: getIsMobileViewport() ? 1.18 : 0.88,
     panX: 0,
     panY: getIsMobileViewport() ? -0.02 : -0.06,
@@ -73,6 +136,9 @@ export function App() {
     eyeJellyIntensity: 1.15,
     clothIntensity: 1.15,
     earBounce: 1.1,
+    bustIntensity: 1.0,
+    windStrength: 0.18,
+    gravityStrength: 1.0,
     breathEnabled: true,
     breathSpeed: 1.0,
     breathAmp: 1.0,
@@ -98,6 +164,13 @@ export function App() {
   const [renderFps, setRenderFps] = useState(60);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [audioActive, setAudioActive] = useState(false);
+  const [demoBeatActive, setDemoBeatActive] = useState(false);
+  const [ultimateActive, setUltimateActive] = useState(false);
+  const [lightOrbUiPos, setLightOrbUiPos] = useState<{ x: number; y: number; autoOrbit: boolean }>({
+    x: 0.28,
+    y: 0.22,
+    autoOrbit: false,
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [telemetry, setTelemetry] = useState<TrackingTelemetry>({
@@ -121,6 +194,19 @@ export function App() {
   const physicsRef = useRef<Live2DPhysicsEngine>(new Live2DPhysicsEngine());
   const trackerRef = useRef<WebcamFaceTracker>(new WebcamFaceTracker());
   const audioRef = useRef<AudioLipSyncAnalyzer>(new AudioLipSyncAnalyzer());
+  const gestureRef = useRef<FacialGestureDetector>(new FacialGestureDetector());
+  const ultimateRef = useRef<UltimateDirector>(new UltimateDirector());
+  const lightRef = useRef<LightRigState>({ ...CHARACTER_LIGHT_PRESETS[getInitialCharacterId()] });
+  const isDraggingOrbRef = useRef(false);
+  const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
+  const leanZoomRef = useRef(0);
+  const prevPointerRef = useRef<{ x: number; y: number; t: number }>({ x: 0, y: 0, t: 0 });
+  const activeCharacterRef = useRef<StudioCharacter['id']>(activeCharacterId);
+  activeCharacterRef.current = activeCharacterId;
+  const activeExpressionRef = useRef<string>(activeExpressionId);
+  activeExpressionRef.current = activeExpressionId;
+  const manifestRef = useRef<RigManifest | null>(null);
+  manifestRef.current = manifest;
 
   const manualParamsRef = useRef<ParamValues>(createDefaultParams());
   const targetExprRef = useRef<Partial<ParamValues> | null>(null);
@@ -243,6 +329,18 @@ export function App() {
         }
         setPartStates(initialParts);
         physicsRef.current.reset();
+        physicsRef.current.setCharacterProfile(activeCharacterId);
+        gestureRef.current.reset();
+        ultimateRef.current.forceStop();
+        setUltimateActive(false);
+
+        const nextLight = { ...CHARACTER_LIGHT_PRESETS[activeCharacterId] };
+        lightRef.current = nextLight;
+        setLightOrbUiPos({
+          x: nextLight.x * 0.5 + 0.5,
+          y: 0.5 - nextLight.y * 0.5,
+          autoOrbit: nextLight.autoOrbit,
+        });
 
         if (rendererRef.current) {
           await rendererRef.current.loadRig(data);
@@ -267,7 +365,7 @@ export function App() {
     rendererRef.current?.updatePartState(partStates);
   }, [partStates]);
 
-  // Mouse pointer look-at on desktop (touch devices drive cursorTarget directly from canvas touch handlers)
+  // Mouse pointer look-at + silky cursor particle vortex & hair/cape swipe physics!
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
@@ -277,9 +375,47 @@ export function App() {
         x: Math.max(-1, Math.min(1, nx)),
         y: Math.max(-1, Math.min(1, ny)),
       };
+
+      if (isDraggingOrbRef.current) {
+        const lx = Math.max(-0.95, Math.min(0.95, nx));
+        const ly = Math.max(-0.92, Math.min(0.92, ny));
+        lightRef.current.x = lx;
+        lightRef.current.y = ly;
+        lightRef.current.autoOrbit = false;
+        setLightOrbUiPos({ x: lx * 0.5 + 0.5, y: 0.5 - ly * 0.5, autoOrbit: false });
+        return;
+      }
+
+      const now = performance.now();
+      const prev = prevPointerRef.current;
+      const dtMs = Math.max(8, now - prev.t);
+      const vx = ((e.clientX - prev.x) / dtMs) * 16;
+      const vy = ((e.clientY - prev.y) / dtMs) * 16;
+      prevPointerRef.current = { x: e.clientX, y: e.clientY, t: now };
+
+      const speed = Math.hypot(vx, vy);
+      if (rendererRef.current && speed > 1.5 && !isDraggingRef.current) {
+        const hit = rendererRef.current.hitTestPointer(
+          e.clientX,
+          e.clientY,
+          renderOptionsRef.current,
+          activeCharacterRef.current
+        );
+        rendererRef.current.injectParticleVortex(hit.canvasX, hit.canvasY, vx * 12, vy * 12);
+        if (hit.partId && speed > 7 && hit.partId !== 'cheek_L' && hit.partId !== 'cheek_R') {
+          physicsRef.current.injectPoke(hit.partId, vx * 0.14, vy * 0.14);
+        }
+      }
+    };
+    const onPointerUp = () => {
+      isDraggingOrbRef.current = false;
     };
     window.addEventListener('pointermove', onPointerMove);
-    return () => window.removeEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
   }, []);
 
   // Optional showcase demo bridge (inert unless explicitly invoked)
@@ -347,6 +483,30 @@ export function App() {
       },
       setTheme: (next: 'light' | 'dark') => {
         setTheme(next);
+      },
+      triggerUltimate: (hold = false) => {
+        ultimateRef.current.trigger(activeCharacterRef.current, hold);
+        setUltimateActive(true);
+      },
+      stopUltimate: () => {
+        ultimateRef.current.forceStop();
+        setUltimateActive(false);
+      },
+      setLightOrb: (x: number, y: number, visible = true, autoOrbit = false) => {
+        lightRef.current.x = x;
+        lightRef.current.y = y;
+        lightRef.current.autoOrbit = autoOrbit;
+        setLightOrbUiPos({ x: x * 0.5 + 0.5, y: 0.5 - y * 0.5, autoOrbit });
+        setRenderOptions((p) => ({ ...p, lightOrbVisible: visible }));
+      },
+      setFxQuality: (fxQuality: RenderOptions['fxQuality']) => {
+        setRenderOptions((p) => ({ ...p, fxQuality }));
+      },
+      setBackgroundStyle: (backgroundStyle: RenderOptions['backgroundStyle']) => {
+        setRenderOptions((p) => ({ ...p, backgroundStyle }));
+      },
+      injectPoke: (partId: string, vx = 6, vy = 2) => {
+        physicsRef.current.injectPoke(partId, vx, vy);
       },
     };
     return () => {
@@ -548,11 +708,40 @@ export function App() {
           working.ParamMouthPucker = Math.max(working.ParamMouthPucker, lip.pucker);
           working.ParamMouthShrug = Math.max(working.ParamMouthShrug, lip.shrug);
           working.ParamMouthPress = Math.max(working.ParamMouthPress, lip.press);
-          // Blend formant mouth form gently when webcam isn't already actively driving a strong smile/frown
           const blendW = mode === 'webcam' ? 0.35 : 0.78;
           working.ParamMouthForm = lerp(working.ParamMouthForm, lip.form, blendW);
         }
       }
+
+      // 1-Click Per-Character Ultimate Choreography Timeline
+      const ult = ultimateRef.current.step(dt);
+      if (ult.active) {
+        for (const [k, v] of Object.entries(ult.paramOverrides)) {
+          const id = k as ParamId;
+          working[id] = lerp(working[id], v as number, ult.intensity * 0.85);
+        }
+        if (ult.burstNow && rendererRef.current) {
+          rendererRef.current.spawnFXBurst(
+            ult.burstNow.type,
+            ult.burstNow.canvasX,
+            ult.burstNow.canvasY,
+            ult.burstNow.count,
+            ult.burstNow.color
+          );
+        }
+      }
+
+      // Audio-Reactive 32-Band Spectrum + Beat Pulse (works for Mic OR Built-in Demo Synth Beat!)
+      const audioReactive = audioRef.current.getReactiveFrame();
+      const combinedBeat = Math.min(1, audioReactive.beatPulse + ult.beatBoost * 0.75);
+      if (combinedBeat > 0.05) {
+        physicsRef.current.injectBeat(combinedBeat);
+      }
+
+      // Apply Ultimate updraft / swirling wind to true-gravity physics
+      const windX = ult.windX;
+      const windY = ult.windY;
+      physicsRef.current.setExternalWind(windX, windY);
 
       const finalParams = physicsRef.current.update(
         dt,
@@ -562,28 +751,97 @@ export function App() {
       );
       liveParamsRef.current = finalParams;
 
-      // Smart mobile auto-framing: gently lifts character above open bottom sheet while keeping cat ears clear of top bar
+      // Automatic Facial Gesture Triggers (Wink -> Sparkles, Cheek Puff -> Steam, Surprise -> Shock, Angry -> Vein!)
+      const curManifest = manifestRef.current;
+      const gestureOut = gestureRef.current.update(
+        dt,
+        finalParams,
+        curManifest
+          ? {
+              canvasWidth: curManifest.canvasWidth,
+              canvasHeight: curManifest.canvasHeight,
+              eyeLX: curManifest.eyeLCenter[0] * curManifest.canvasWidth,
+              eyeLY: curManifest.eyeLCenter[1] * curManifest.canvasHeight,
+              eyeRX: curManifest.eyeRCenter[0] * curManifest.canvasWidth,
+              eyeRY: curManifest.eyeRCenter[1] * curManifest.canvasHeight,
+              mouthX: curManifest.mouthCenter[0] * curManifest.canvasWidth,
+              mouthY: curManifest.mouthCenter[1] * curManifest.canvasHeight,
+            }
+          : undefined
+      );
+      if (rendererRef.current && gestureOut.events.length > 0) {
+        for (const ev of gestureOut.events) {
+          if (ev.burstType === 'scatter') {
+            rendererRef.current.applyParticleScatter(
+              ev.canvasX,
+              ev.canvasY,
+              ev.impulseX ?? 0,
+              ev.impulseY ?? 0,
+              1.2
+            );
+          } else {
+            rendererRef.current.spawnFXBurst(ev.burstType, ev.canvasX, ev.canvasY, ev.count, ev.color);
+          }
+        }
+      }
+
+      // Smoothly decay interactive cheek poke springs
+      const pokeDecay = Math.exp(-8.5 * dt);
+      cheekPokeRef.current.l *= pokeDecay;
+      cheekPokeRef.current.r *= pokeDecay;
+
+      // Optional Auto-Orbit Light Orb
+      if (lightRef.current.autoOrbit) {
+        const lt = now / 1000;
+        lightRef.current.x = Math.sin(lt * 0.9) * 0.72;
+        lightRef.current.y = 0.25 + Math.sin(lt * 1.8) * 0.36;
+      }
+
+      // Webcam Z-Depth Lean-In smooth parallax zoom
+      const targetLeanZoom = mode === 'webcam' && latestTelemetry?.leanZ ? latestTelemetry.leanZ * 0.2 : 0;
+      leanZoomRef.current = lerp(leanZoomRef.current, targetLeanZoom, 1 - Math.exp(-6 * dt));
+
+      // Smart mobile auto-framing + Ultimate camera choreography + Webcam Lean-In!
       const sheetOpen = isMobileRef.current && mobileSheetRef.current !== null;
       const targetPanYOffset = sheetOpen
         ? mobileSheetRef.current === 'expr' || mobileSheetRef.current === 'params'
           ? 0.1
           : 0.08
         : 0;
-      const targetZoomAdd = 0;
       const camAlpha = 1 - Math.exp(-9 * dt);
       sheetAutoOffsetRef.current.panY = lerp(sheetAutoOffsetRef.current.panY, targetPanYOffset, camAlpha);
-      sheetAutoOffsetRef.current.zoomAdd = lerp(sheetAutoOffsetRef.current.zoomAdd, targetZoomAdd, camAlpha);
+      sheetAutoOffsetRef.current.zoomAdd = lerp(sheetAutoOffsetRef.current.zoomAdd, 0, camAlpha);
 
       const baseOpts = renderOptionsRef.current;
-      const effectiveOpts: RenderOptions = sheetOpen || Math.abs(sheetAutoOffsetRef.current.panY) > 0.002
-        ? {
-            ...baseOpts,
-            zoom: baseOpts.zoom + sheetAutoOffsetRef.current.zoomAdd,
-            panY: baseOpts.panY + sheetAutoOffsetRef.current.panY,
-          }
-        : baseOpts;
+      const effectiveOpts: RenderOptions = {
+        ...baseOpts,
+        zoom: baseOpts.zoom + sheetAutoOffsetRef.current.zoomAdd + ult.cameraZoomAdd + leanZoomRef.current,
+        panX: baseOpts.panX + ult.cameraPanXAdd,
+        panY: baseOpts.panY + sheetAutoOffsetRef.current.panY + ult.cameraPanYAdd,
+      };
 
-      rendererRef.current?.render(finalParams, effectiveOpts);
+      const moodTint = EXPRESSION_MOOD_TINTS[activeExpressionRef.current] ?? [1, 1, 1];
+      rendererRef.current?.render(finalParams, effectiveOpts, {
+        characterId: activeCharacterRef.current,
+        light: lightRef.current,
+        audio: { ...audioReactive, beatPulse: combinedBeat },
+        ultimateIntensity: ult.intensity,
+        glitchPulse: ult.glitchPulse,
+        bloomBoost: ult.bloomBoost,
+        windX,
+        windY,
+        comic: {
+          angerVein: gestureOut.angerVein,
+          sweatdrop: gestureOut.sweatdrop,
+          shockLines: gestureOut.shockLines,
+          gloomShadow: gestureOut.gloomShadow,
+          heartEyes: gestureOut.heartEyes,
+        },
+        moodTint,
+        cheekPokeL: cheekPokeRef.current.l,
+        cheekPokeR: cheekPokeRef.current.r,
+        dt,
+      });
 
       uiSyncAccum += dt;
       const detectedChanged =
@@ -592,6 +850,14 @@ export function App() {
         if (uiSyncAccum >= 0.066) {
           uiSyncAccum = 0;
           setUiParams({ ...finalParams });
+          setUltimateActive(ultimateRef.current.isActive());
+          if (lightRef.current.autoOrbit && renderOptionsRef.current.lightOrbVisible) {
+            setLightOrbUiPos({
+              x: lightRef.current.x * 0.5 + 0.5,
+              y: 0.5 - lightRef.current.y * 0.5,
+              autoOrbit: true,
+            });
+          }
         }
         if (latestTelemetry) {
           lastDetectedState = latestTelemetry.faceDetected;
@@ -711,17 +977,57 @@ export function App() {
     if (audioActive) {
       audioRef.current.stop();
       setAudioActive(false);
-      showToast('已关闭音频口型');
+      setDemoBeatActive(false);
+      showToast(t.toastAudioOff);
     } else {
       try {
+        if (demoBeatActive) {
+          audioRef.current.stopDemoBeat();
+          setDemoBeatActive(false);
+        }
         await audioRef.current.start();
         setAudioActive(true);
-        showToast('音频口型已开启');
+        showToast(t.toastAudioOn);
       } catch {
-        showToast('无法访问麦克风，请检查权限');
+        showToast(t.toastMicDenied);
       }
     }
-  }, [audioActive, showToast]);
+  }, [audioActive, demoBeatActive, showToast, t.toastAudioOff, t.toastAudioOn, t.toastMicDenied]);
+
+  const handleToggleDemoBeat = useCallback(() => {
+    if (demoBeatActive) {
+      audioRef.current.stopDemoBeat();
+      setDemoBeatActive(false);
+    } else {
+      if (audioActive) {
+        audioRef.current.stop();
+        setAudioActive(false);
+      }
+      audioRef.current.startDemoBeat();
+      setDemoBeatActive(true);
+    }
+  }, [audioActive, demoBeatActive]);
+
+  const handleTriggerUltimate = useCallback(() => {
+    if (ultimateRef.current.isActive()) {
+      ultimateRef.current.stop();
+      setUltimateActive(false);
+    } else {
+      ultimateRef.current.trigger(activeCharacterRef.current, false);
+      setUltimateActive(true);
+    }
+  }, []);
+
+  const handleToggleLightOrb = useCallback(() => {
+    setRenderOptions((prev) => ({ ...prev, lightOrbVisible: !prev.lightOrbVisible }));
+  }, []);
+
+  const handleCycleFxQuality = useCallback(() => {
+    setRenderOptions((prev) => {
+      const next = prev.fxQuality === 'ultra' ? 'balanced' : prev.fxQuality === 'balanced' ? 'classic' : 'ultra';
+      return { ...prev, fxQuality: next, particlesEnabled: next !== 'classic' };
+    });
+  }, []);
 
   const handleSnapshot = useCallback(() => {
     const dataUrl = rendererRef.current?.captureSnapshot();
@@ -782,7 +1088,32 @@ export function App() {
     }));
   };
 
-  const handleStageMouseUp = () => {
+  const handleStageMouseUp = (e: React.MouseEvent) => {
+    if (isDraggingRef.current && Math.hypot(e.clientX - dragStartRef.current.x, e.clientY - dragStartRef.current.y) < 6) {
+      // Quick click poke interaction on avatar (cheek poke / ahoge flick / hair / cape / bust!)
+      if (rendererRef.current) {
+        const hit = rendererRef.current.hitTestPointer(
+          e.clientX,
+          e.clientY,
+          renderOptionsRef.current,
+          activeCharacterRef.current
+        );
+        if (hit.partId === 'cheek_L' || hit.partId === 'cheek_R') {
+          if (hit.partId === 'cheek_L') cheekPokeRef.current.l = 1.0;
+          else cheekPokeRef.current.r = 1.0;
+          rendererRef.current.spawnFXBurst('hearts', hit.canvasX, hit.canvasY, 8);
+          physicsRef.current.injectPoke('hair_bangs', hit.partId === 'cheek_L' ? -3.5 : 3.5, -2.0);
+        } else if (hit.partId) {
+          physicsRef.current.injectPoke(hit.partId, (Math.random() - 0.5) * 9, -4.5);
+          rendererRef.current.spawnFXBurst(
+            activeCharacterRef.current === 'goth' ? 'petals' : activeCharacterRef.current === 'punk' ? 'sparks' : 'sparkle',
+            hit.canvasX,
+            hit.canvasY,
+            10
+          );
+        }
+      }
+    }
     isDraggingRef.current = false;
   };
 
@@ -899,6 +1230,12 @@ export function App() {
             onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
             onSnapshot={handleSnapshot}
             faceDetected={telemetry.faceDetected}
+            ultimateActive={ultimateActive}
+            onTriggerUltimate={handleTriggerUltimate}
+            demoBeatActive={demoBeatActive}
+            onToggleDemoBeat={handleToggleDemoBeat}
+            onToggleLightOrb={handleToggleLightOrb}
+            onCycleFxQuality={handleCycleFxQuality}
           />
 
           <TrackingDock
@@ -956,6 +1293,12 @@ export function App() {
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
           onSnapshot={handleSnapshot}
           renderFps={renderFps}
+          ultimateActive={ultimateActive}
+          onTriggerUltimate={handleTriggerUltimate}
+          demoBeatActive={demoBeatActive}
+          onToggleDemoBeat={handleToggleDemoBeat}
+          onToggleLightOrb={handleToggleLightOrb}
+          onCycleFxQuality={handleCycleFxQuality}
           activeExpressionId={activeExpressionId}
           onSelectExpression={handleSelectExpression}
           activeVowelId={activeVowelId}
@@ -1006,6 +1349,56 @@ export function App() {
         onTouchCancel={handleStageTouchEnd}
       >
         <canvas ref={canvasRef} className="w-full h-full block relative z-10" />
+
+        {/* Interactive Draggable 2.5D Studio Light Orb */}
+        {renderOptions.lightOrbVisible && (
+          <div
+            className="fixed z-30 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 pointer-events-auto"
+            style={{
+              left: `${Math.max(12, Math.min(88, lightOrbUiPos.x * 100))}%`,
+              top: `${Math.max(14, Math.min(84, lightOrbUiPos.y * 100))}%`,
+            }}
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                isDraggingOrbRef.current = true;
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                lightRef.current.autoOrbit = !lightRef.current.autoOrbit;
+                setLightOrbUiPos((prev) => ({ ...prev, autoOrbit: lightRef.current.autoOrbit }));
+              }}
+              title="Drag to orbit 2.5D light · Double-click for Auto-Orbit"
+              className="w-11 h-11 rounded-full flex items-center justify-center cursor-move transition-transform hover:scale-110 active:scale-95"
+              style={{
+                background: 'radial-gradient(circle at 35% 35%, #ffffff 0%, #fde68a 45%, rgba(251,191,36,0.45) 100%)',
+                boxShadow: '0 0 28px rgba(251, 191, 36, 0.85), inset 0 0 8px rgba(255,255,255,0.9)',
+                border: '2px solid rgba(255,255,255,0.92)',
+              }}
+            >
+              <Sun className="w-5 h-5 text-amber-700" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                lightRef.current.autoOrbit = !lightRef.current.autoOrbit;
+                setLightOrbUiPos((prev) => ({ ...prev, autoOrbit: lightRef.current.autoOrbit }));
+              }}
+              className="px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer hig-material"
+              style={{
+                color: lightOrbUiPos.autoOrbit
+                  ? 'var(--md-sys-color-primary)'
+                  : 'var(--md-sys-color-on-surface)',
+              }}
+            >
+              {lightOrbUiPos.autoOrbit ? 'Orbit ON' : 'Auto-Orbit'}
+            </button>
+          </div>
+        )}
 
         {loading && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3">

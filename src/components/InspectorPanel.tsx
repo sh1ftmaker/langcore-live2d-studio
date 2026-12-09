@@ -434,6 +434,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onChange={(v) => onChangePhysics({ clothIntensity: v })}
               />
               <StudioSlider
+                label={t.bustPhysics}
+                value={physicsConfig.bustIntensity ?? 1.0}
+                min={0}
+                max={2.0}
+                step={0.05}
+                defaultValue={1.0}
+                onChange={(v) => onChangePhysics({ bustIntensity: v })}
+              />
+              <StudioSlider
+                label={t.gravityStrength}
+                value={physicsConfig.gravityStrength ?? 1.0}
+                min={0}
+                max={1.5}
+                step={0.05}
+                defaultValue={1.0}
+                onChange={(v) => onChangePhysics({ gravityStrength: v })}
+              />
+              <StudioSlider
+                label={t.windStrength}
+                value={physicsConfig.windStrength ?? 0.18}
+                min={0}
+                max={1.5}
+                step={0.05}
+                defaultValue={0.18}
+                onChange={(v) => onChangePhysics({ windStrength: v })}
+              />
+              <StudioSlider
                 label={t.hairStiffness}
                 value={physicsConfig.hairStiffness}
                 min={0.2}

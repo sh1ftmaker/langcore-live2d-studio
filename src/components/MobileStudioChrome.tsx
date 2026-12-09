@@ -9,10 +9,12 @@ import {
   Grid3X3,
   Hand,
   Layers,
+  Lightbulb,
   Maximize2,
   Mic,
   MicOff,
   Moon,
+  Music,
   RotateCcw,
   Shield,
   Sliders,
@@ -24,6 +26,7 @@ import {
   VideoOff,
   Wind,
   X,
+  Zap,
   AlertCircle,
   CheckCircle2,
   ZoomIn,
@@ -55,7 +58,7 @@ import { PartPreviewModal } from './PartPreviewModal';
 export type MobileSheetId = 'expr' | 'tracking' | 'params' | 'parts' | 'physics' | null;
 type PartFilter = 'all' | 'face' | 'hair' | 'body' | 'accessory';
 
-interface MobileStudioChromeProps {
+export interface MobileStudioChromeProps {
   activeCharacterId: StudioCharacter['id'];
   onSelectCharacter: (id: StudioCharacter['id']) => void;
   activeSheet: MobileSheetId;
@@ -69,6 +72,13 @@ interface MobileStudioChromeProps {
   onToggleTheme: () => void;
   onSnapshot: () => void;
   renderFps: number;
+  // Stage FX controls
+  ultimateActive?: boolean;
+  onTriggerUltimate?: () => void;
+  demoBeatActive?: boolean;
+  onToggleDemoBeat?: () => void;
+  onToggleLightOrb?: () => void;
+  onCycleFxQuality?: () => void;
   // Expressions & vowels
   activeExpressionId: string;
   onSelectExpression: (id: string) => void;
@@ -105,11 +115,52 @@ const MODE_ITEMS: Array<{ id: TrackingMode; label: string; icon: React.ReactNode
 ];
 
 const BG_CYCLE: Array<{ id: RenderOptions['backgroundStyle']; label: string }> = [
+  { id: 'stage', label: '舞台' },
   { id: 'studio', label: '网格' },
   { id: 'dark', label: '暗夜' },
   { id: 'transparent', label: '透明' },
   { id: 'chroma', label: '绿幕' },
 ];
+
+const FX_CYCLE: Array<{ id: RenderOptions['fxQuality']; code: string; label: string }> = [
+  { id: 'ultra', code: 'U', label: 'Ultra' },
+  { id: 'balanced', code: 'B', label: 'Balanced' },
+  { id: 'classic', code: 'C', label: 'Classic' },
+];
+
+const ULTIMATE_ACCENTS: Record<
+  StudioCharacter['id'],
+  { primary: string; end: string; glow: string; softBg: string; softBorder: string }
+> = {
+  knight: {
+    primary: '#D97706',
+    end: '#F59E0B',
+    glow: '0 0 14px rgba(217, 119, 6, 0.48)',
+    softBg: 'rgba(217, 119, 6, 0.12)',
+    softBorder: 'rgba(217, 119, 6, 0.38)',
+  },
+  goth: {
+    primary: '#BE123C',
+    end: '#E11D48',
+    glow: '0 0 14px rgba(190, 18, 60, 0.48)',
+    softBg: 'rgba(190, 18, 60, 0.12)',
+    softBorder: 'rgba(190, 18, 60, 0.38)',
+  },
+  punk: {
+    primary: '#DB2777',
+    end: '#EC4899',
+    glow: '0 0 14px rgba(219, 39, 119, 0.5)',
+    softBg: 'rgba(219, 39, 119, 0.12)',
+    softBorder: 'rgba(219, 39, 119, 0.38)',
+  },
+  langcore: {
+    primary: '#0284C7',
+    end: '#38BDF8',
+    glow: '0 0 14px rgba(2, 132, 199, 0.48)',
+    softBg: 'rgba(2, 132, 199, 0.12)',
+    softBorder: 'rgba(2, 132, 199, 0.36)',
+  },
+};
 
 const PARAM_GROUPS: Array<{ id: ParamGroupId; title: string }> = [
   { id: 'head', title: '头部' },
@@ -154,6 +205,12 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
   onToggleTheme,
   onSnapshot,
   renderFps,
+  ultimateActive = false,
+  onTriggerUltimate,
+  demoBeatActive = false,
+  onToggleDemoBeat,
+  onToggleLightOrb,
+  onCycleFxQuality,
   activeExpressionId,
   onSelectExpression,
   activeVowelId,
@@ -185,7 +242,30 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
   const sheetDragStartY = useRef<number | null>(null);
 
   const currentBgIdx = BG_CYCLE.findIndex((b) => b.id === renderOptions.backgroundStyle);
-  const nextBg = BG_CYCLE[(currentBgIdx + 1) % BG_CYCLE.length];
+  const nextBg = BG_CYCLE[(currentBgIdx >= 0 ? currentBgIdx + 1 : 0) % BG_CYCLE.length];
+
+  const ultimateAccent = ULTIMATE_ACCENTS[activeCharacterId];
+  const fxQuality = renderOptions.fxQuality ?? 'ultra';
+  const currentFxIdx = FX_CYCLE.findIndex((f) => f.id === fxQuality);
+  const currentFx = FX_CYCLE[currentFxIdx >= 0 ? currentFxIdx : 0];
+  const nextFx = FX_CYCLE[(currentFxIdx >= 0 ? currentFxIdx + 1 : 0) % FX_CYCLE.length];
+  const lightOrbVisible = Boolean(renderOptions.lightOrbVisible);
+
+  const handleToggleLightOrb = () => {
+    if (onToggleLightOrb) {
+      onToggleLightOrb();
+    } else {
+      onChangeRenderOptions({ lightOrbVisible: !lightOrbVisible });
+    }
+  };
+
+  const handleCycleFxQuality = () => {
+    if (onCycleFxQuality) {
+      onCycleFxQuality();
+    } else {
+      onChangeRenderOptions({ fxQuality: nextFx.id });
+    }
+  };
 
   const sortedParts: Live2DPartMeta[] = manifest
     ? [...manifest.parts]
@@ -358,6 +438,35 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
           );
         })}
       </div>
+
+      {/* 1.6 Compact Floating Ultimate Pill (Top-Right below top bar, shifts below PiP if webcam is active) */}
+      <button
+        type="button"
+        onClick={() => onTriggerUltimate?.()}
+        aria-pressed={ultimateActive}
+        title={t.ultimateBtn[activeCharacterId]}
+        className="fixed right-2.5 z-20 md3-interactive h-8 px-2.5 max-w-[132px] rounded-full hig-material flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-all duration-200"
+        style={{
+          top: showPiP
+            ? `calc(max(8px, env(safe-area-inset-top)) + ${pipExpanded ? 136 : 124}px)`
+            : 'calc(max(8px, env(safe-area-inset-top)) + 56px)',
+          background: ultimateActive
+            ? `linear-gradient(135deg, ${ultimateAccent.primary} 0%, ${ultimateAccent.end} 100%)`
+            : undefined,
+          color: ultimateActive ? '#ffffff' : 'var(--md-sys-color-on-surface)',
+          border: ultimateActive
+            ? '1px solid transparent'
+            : `1px solid ${ultimateAccent.softBorder}`,
+          boxShadow: ultimateActive ? ultimateAccent.glow : 'var(--hig-shadow-sm)',
+        }}
+      >
+        <Zap
+          className="w-3.5 h-3.5 shrink-0"
+          style={{ color: ultimateActive ? '#ffffff' : ultimateAccent.primary }}
+          fill={ultimateActive ? 'currentColor' : 'none'}
+        />
+        <span className="truncate">{t.ultimateBtn[activeCharacterId]}</span>
+      </button>
 
       {/* 2. Persistent Webcam / Privacy Landmarks Floating PiP (NEVER unmounts <video>!) */}
       <div
@@ -574,6 +683,105 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
             {/* TAB: Expressions & AIUEO */}
             {activeSheet === 'expr' && (
               <div className="flex flex-col gap-3">
+                {/* Stage FX Quick-Actions Row (Ultimate + Light Orb + Demo Beat + FX Quality) */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onTriggerUltimate?.()}
+                    aria-pressed={ultimateActive}
+                    className="md3-interactive flex-1 h-9 px-3 rounded-full text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer truncate"
+                    style={{
+                      background: ultimateActive
+                        ? `linear-gradient(135deg, ${ultimateAccent.primary} 0%, ${ultimateAccent.end} 100%)`
+                        : ultimateAccent.softBg,
+                      color: ultimateActive ? '#ffffff' : 'var(--md-sys-color-on-surface)',
+                      border: ultimateActive
+                        ? '1px solid transparent'
+                        : `1px solid ${ultimateAccent.softBorder}`,
+                      boxShadow: ultimateActive ? ultimateAccent.glow : 'none',
+                    }}
+                  >
+                    <Zap
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: ultimateActive ? '#ffffff' : ultimateAccent.primary }}
+                      fill={ultimateActive ? 'currentColor' : 'none'}
+                    />
+                    <span className="truncate">{t.ultimateBtn[activeCharacterId]}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleLightOrb}
+                    aria-label={t.lightOrb}
+                    aria-pressed={lightOrbVisible}
+                    title={t.lightOrb}
+                    className="md3-interactive w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                    style={{
+                      background: lightOrbVisible
+                        ? 'var(--md-sys-color-secondary-container)'
+                        : 'var(--md-sys-color-surface-container)',
+                      color: lightOrbVisible
+                        ? 'var(--md-sys-color-on-secondary-container)'
+                        : 'var(--md-sys-color-on-surface-variant)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <Lightbulb className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onToggleDemoBeat?.()}
+                    aria-label={t.demoBeat}
+                    aria-pressed={demoBeatActive}
+                    title={t.demoBeat}
+                    className="md3-interactive relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                    style={{
+                      background: demoBeatActive
+                        ? 'var(--md-sys-color-tertiary-container)'
+                        : 'var(--md-sys-color-surface-container)',
+                      color: demoBeatActive
+                        ? 'var(--md-sys-color-on-tertiary-container)'
+                        : 'var(--md-sys-color-on-surface-variant)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <Music className="w-4 h-4" />
+                    {demoBeatActive && (
+                      <span
+                        className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                        style={{ background: 'var(--md-sys-color-tertiary)' }}
+                      />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCycleFxQuality}
+                    aria-label={`${t.fxQuality}: ${currentFx.label}`}
+                    title={`${t.fxQuality}: ${currentFx.label}`}
+                    className="md3-interactive h-9 px-2.5 rounded-full font-mono-num text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0"
+                    style={{
+                      background:
+                        fxQuality === 'ultra'
+                          ? 'var(--md-sys-color-primary-container)'
+                          : fxQuality === 'balanced'
+                            ? 'var(--md-sys-color-secondary-container)'
+                            : 'var(--md-sys-color-surface-container)',
+                      color:
+                        fxQuality === 'ultra'
+                          ? 'var(--md-sys-color-on-primary-container)'
+                          : fxQuality === 'balanced'
+                            ? 'var(--md-sys-color-on-secondary-container)'
+                            : 'var(--md-sys-color-on-surface-variant)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <span className="opacity-70">FX</span>
+                    <span>{currentFx.code}</span>
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-4 gap-1.5">
                   {EXPRESSION_PRESETS.map((preset) => {
                     const active = activeExpressionId === preset.id;
@@ -1041,6 +1249,33 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                     step={0.05}
                     defaultValue={1.15}
                     onChange={(v) => onChangePhysics({ clothIntensity: v })}
+                  />
+                  <StudioSlider
+                    label={t.bustPhysics}
+                    value={physicsConfig.bustIntensity ?? 1.0}
+                    min={0}
+                    max={2.0}
+                    step={0.05}
+                    defaultValue={1.0}
+                    onChange={(v) => onChangePhysics({ bustIntensity: v })}
+                  />
+                  <StudioSlider
+                    label={t.gravityStrength}
+                    value={physicsConfig.gravityStrength ?? 1.0}
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    defaultValue={1.0}
+                    onChange={(v) => onChangePhysics({ gravityStrength: v })}
+                  />
+                  <StudioSlider
+                    label={t.windStrength}
+                    value={physicsConfig.windStrength ?? 0.18}
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    defaultValue={0.18}
+                    onChange={(v) => onChangePhysics({ windStrength: v })}
                   />
                   <StudioSlider
                     label={t.hairStiffness}
