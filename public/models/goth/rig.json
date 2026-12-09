@@ -36,7 +36,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/back_hair.png?v=20261209v6",
+      "src": "./models/goth/parts/back_hair.png?v=20261209v7",
       "bounds": {
         "x": 0,
         "y": 19,
@@ -58,7 +58,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/cape_back.png?v=20261209v6",
+      "src": "./models/goth/parts/cape_back.png?v=20261209v7",
       "bounds": {
         "x": 36,
         "y": 618,
@@ -80,7 +80,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/arm_R.png?v=20261209v6",
+      "src": "./models/goth/parts/arm_R.png?v=20261209v7",
       "bounds": {
         "x": 42,
         "y": 358,
@@ -102,7 +102,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/arm_L.png?v=20261209v6",
+      "src": "./models/goth/parts/arm_L.png?v=20261209v7",
       "bounds": {
         "x": 509,
         "y": 358,
@@ -124,7 +124,7 @@
       ],
       "meshCols": 16,
       "meshRows": 36,
-      "src": "./models/goth/parts/body_inner.png?v=20261209v6",
+      "src": "./models/goth/parts/body_inner.png?v=20261209v7",
       "bounds": {
         "x": 257,
         "y": 276,
@@ -147,7 +147,7 @@
       "meshCols": 6,
       "meshRows": 4,
       "clipBy": "body_inner",
-      "src": "./models/goth/parts/neck_shadow.png?v=20261209v6",
+      "src": "./models/goth/parts/neck_shadow.png?v=20261209v7",
       "bounds": {
         "x": 399,
         "y": 341,
@@ -169,7 +169,7 @@
       ],
       "meshCols": 16,
       "meshRows": 14,
-      "src": "./models/goth/parts/skirt_pleated.png?v=20261209v6",
+      "src": "./models/goth/parts/skirt_pleated.png?v=20261209v7",
       "bounds": {
         "x": 38,
         "y": 620,
@@ -191,7 +191,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/goth/parts/jacket_torso.png?v=20261209v6",
+      "src": "./models/goth/parts/jacket_torso.png?v=20261209v7",
       "bounds": {
         "x": 280,
         "y": 332,
@@ -213,7 +213,7 @@
       ],
       "meshCols": 8,
       "meshRows": 10,
-      "src": "./models/goth/parts/headgear_roses.png?v=20261209v6",
+      "src": "./models/goth/parts/headgear_roses.png?v=20261209v7",
       "bounds": {
         "x": 203,
         "y": 31,
@@ -235,7 +235,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/goth/parts/ear_R.png?v=20261209v6",
+      "src": "./models/goth/parts/ear_R.png?v=20261209v7",
       "bounds": {
         "x": 309,
         "y": 237,
@@ -257,7 +257,7 @@
       ],
       "meshCols": 4,
       "meshRows": 4,
-      "src": "./models/goth/parts/ear_L.png?v=20261209v6",
+      "src": "./models/goth/parts/ear_L.png?v=20261209v7",
       "bounds": {
         "x": 507,
         "y": 237,
@@ -279,7 +279,7 @@
       ],
       "meshCols": 14,
       "meshRows": 14,
-      "src": "./models/goth/parts/face_base.png?v=20261209v6",
+      "src": "./models/goth/parts/face_base.png?v=20261209v7",
       "bounds": {
         "x": 336,
         "y": 108,
@@ -301,7 +301,7 @@
       ],
       "meshCols": 2,
       "meshRows": 2,
-      "src": "./models/goth/parts/nose.png?v=20261209v6",
+      "src": "./models/goth/parts/nose.png?v=20261209v7",
       "bounds": {
         "x": 428,
         "y": 276,
@@ -323,7 +323,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_sclera.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_R_sclera.png?v=20261209v7",
       "bounds": {
         "x": 356,
         "y": 242,
@@ -345,7 +345,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_sclera.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_L_sclera.png?v=20261209v7",
       "bounds": {
         "x": 453,
         "y": 242,
@@ -368,7 +368,7 @@
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_iris.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_R_iris.png?v=20261209v7",
       "bounds": {
         "x": 373,
         "y": 241,
@@ -391,7 +391,7 @@
       "meshCols": 6,
       "meshRows": 6,
       "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_iris.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_L_iris.png?v=20261209v7",
       "bounds": {
         "x": 459,
         "y": 242,
@@ -414,7 +414,7 @@
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_R_sclera",
-      "src": "./models/goth/parts/eye_R_starry.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_R_starry.png?v=20261209v7",
       "bounds": {
         "x": 369,
         "y": 235,
@@ -437,7 +437,7 @@
       "meshCols": 4,
       "meshRows": 4,
       "clipBy": "eye_L_sclera",
-      "src": "./models/goth/parts/eye_L_starry.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_L_starry.png?v=20261209v7",
       "bounds": {
         "x": 452,
         "y": 234,
@@ -459,7 +459,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_lashes_upper.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_R_lashes_upper.png?v=20261209v7",
       "bounds": {
         "x": 337,
         "y": 230,
@@ -481,7 +481,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_lashes_upper.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_L_lashes_upper.png?v=20261209v7",
       "bounds": {
         "x": 449,
         "y": 229,
@@ -503,7 +503,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_R_closed.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_R_closed.png?v=20261209v7",
       "bounds": {
         "x": 343,
         "y": 245,
@@ -525,7 +525,7 @@
       ],
       "meshCols": 8,
       "meshRows": 4,
-      "src": "./models/goth/parts/eye_L_closed.png?v=20261209v6",
+      "src": "./models/goth/parts/eye_L_closed.png?v=20261209v7",
       "bounds": {
         "x": 450,
         "y": 245,
@@ -547,7 +547,7 @@
       ],
       "meshCols": 14,
       "meshRows": 10,
-      "src": "./models/goth/parts/mouth_cavity.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_cavity.png?v=20261209v7",
       "bounds": {
         "x": 408,
         "y": 299,
@@ -570,7 +570,7 @@
       "meshCols": 10,
       "meshRows": 6,
       "clipBy": "mouth_cavity",
-      "src": "./models/goth/parts/mouth_tongue.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_tongue.png?v=20261209v7",
       "bounds": {
         "x": 410,
         "y": 308,
@@ -593,7 +593,7 @@
       "meshCols": 10,
       "meshRows": 4,
       "clipBy": "mouth_cavity",
-      "src": "./models/goth/parts/mouth_teeth.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_teeth.png?v=20261209v7",
       "bounds": {
         "x": 417,
         "y": 303,
@@ -615,7 +615,7 @@
       ],
       "meshCols": 14,
       "meshRows": 10,
-      "src": "./models/goth/parts/mouth_lip_open.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_lip_open.png?v=20261209v7",
       "bounds": {
         "x": 409,
         "y": 299,
@@ -637,7 +637,7 @@
       ],
       "meshCols": 12,
       "meshRows": 10,
-      "src": "./models/goth/parts/mouth_pout.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_pout.png?v=20261209v7",
       "bounds": {
         "x": 417,
         "y": 298,
@@ -659,7 +659,7 @@
       ],
       "meshCols": 12,
       "meshRows": 6,
-      "src": "./models/goth/parts/mouth_closed.png?v=20261209v6",
+      "src": "./models/goth/parts/mouth_closed.png?v=20261209v7",
       "bounds": {
         "x": 415,
         "y": 305,
@@ -681,7 +681,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/goth/parts/brow_R.png?v=20261209v6",
+      "src": "./models/goth/parts/brow_R.png?v=20261209v7",
       "bounds": {
         "x": 356,
         "y": 202,
@@ -703,7 +703,7 @@
       ],
       "meshCols": 8,
       "meshRows": 2,
-      "src": "./models/goth/parts/brow_L.png?v=20261209v6",
+      "src": "./models/goth/parts/brow_L.png?v=20261209v7",
       "bounds": {
         "x": 452,
         "y": 203,
@@ -725,7 +725,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/hair_side_R.png?v=20261209v6",
+      "src": "./models/goth/parts/hair_side_R.png?v=20261209v7",
       "bounds": {
         "x": 299,
         "y": 114,
@@ -747,7 +747,7 @@
       ],
       "meshCols": 10,
       "meshRows": 14,
-      "src": "./models/goth/parts/hair_side_L.png?v=20261209v6",
+      "src": "./models/goth/parts/hair_side_L.png?v=20261209v7",
       "bounds": {
         "x": 473,
         "y": 115,
@@ -769,7 +769,7 @@
       ],
       "meshCols": 14,
       "meshRows": 12,
-      "src": "./models/goth/parts/hair_bangs.png?v=20261209v6",
+      "src": "./models/goth/parts/hair_bangs.png?v=20261209v7",
       "bounds": {
         "x": 282,
         "y": 70,
@@ -791,7 +791,7 @@
       ],
       "meshCols": 8,
       "meshRows": 6,
-      "src": "./models/goth/parts/headgear_crown.png?v=20261209v6",
+      "src": "./models/goth/parts/headgear_crown.png?v=20261209v7",
       "bounds": {
         "x": 357,
         "y": 20,

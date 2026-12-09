@@ -1064,9 +1064,11 @@ export class Live2DWebGLRenderer {
 
         x = cx + (x - cx) * widthFactor + mouthShiftX;
         y = cy + (y - cy) * pressSquishY;
-        // Pronounced Smile (U) <-> Neutral <-> Frown (arch) curve
-        y -= mouthForm * 8.2 * cornerCurve;
-        y += mouthForm * 1.8 * centerArch;
+        // Pronounced Smile (U) <-> Neutral <-> Frown (arch) curve (extra frown sweep counters resting smile art!)
+        const closedCornerY = mouthForm >= 0 ? -mouthForm * 8.2 : -mouthForm * 12.8;
+        const closedCenterY = mouthForm >= 0 ? mouthForm * 1.8 : mouthForm * 3.8;
+        y += closedCornerY * cornerCurve;
+        y += closedCenterY * centerArch;
         // Independent left/right smirk asymmetry (lifts viewer-right corner when +asym)
         y -= mouthSmileAsym * (u - 0.5) * 12.5;
         // Cute central lip bow on pucker or lip shrug
@@ -1076,12 +1078,13 @@ export class Live2DWebGLRenderer {
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_pout') {
         const cx = b.x + b.w * 0.5;
-        const cy = b.y + b.h * 0.5;
-        const poutScaleX = Math.max(0.46, 0.68 + mouthFunnel * 0.42 - mouthPucker * 0.22 + smileAmt * 0.12);
-        const poutScaleY = Math.max(0.36, 0.44 + mouthOpen * 0.72 + mouthFunnel * 0.22 - mouthPucker * 0.16);
+        // Anchor pout scaling near upper lip (34% height) so upper lip stays planted below nose as jaw drops for O!
+        const anchorY = b.y + b.h * 0.34;
+        const poutScaleX = Math.max(0.46, 0.68 + mouthFunnel * 0.40 - mouthPucker * 0.22 + smileAmt * 0.12);
+        const poutScaleY = Math.max(0.36, 0.42 + mouthOpen * 0.64 + mouthFunnel * 0.20 - mouthPucker * 0.16);
         const cornerCurve = evalBezierPath1D(u, 1.0, 0.0, 0.0, 1.0);
         x = cx + (x - cx) * poutScaleX + mouthShiftX * 0.85;
-        y = cy + (y - cy) * poutScaleY - mouthForm * 3.2 * cornerCurve - mouthShrug * 2.0 * (1 - v);
+        y = anchorY + (y - anchorY) * poutScaleY - mouthForm * 3.2 * cornerCurve - mouthShrug * 2.0 * (1 - v);
         y -= mouthSmileAsym * (u - 0.5) * 5.5;
         [x, y] = applyHeadTransform(x, y, 0.77, 0.71, 0.05);
       } else if (id === 'mouth_cavity' || id === 'mouth_lip_open') {

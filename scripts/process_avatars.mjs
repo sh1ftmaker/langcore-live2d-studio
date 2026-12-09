@@ -287,7 +287,7 @@ function findBBox(png, alphaThreshold = 8) {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, empty: false };
 }
 
-const ASSET_VERSION = '20261209v6';
+const ASSET_VERSION = '20261209v7';
 
 function cropAndSave(png, outPartsDir, relPrefix, outName, pad = 8) {
   const rawBox = findBBox(png, 8);
@@ -538,14 +538,20 @@ function extractDedicatedEye(side, eyeWhitesPng, eyeIrisesPng, eyeLashesPng, ref
 }
 
 function despillWarmLipInk(r, g, b) {
-  // Neutralize any green-screen olive tint on dark anime lip ink & tongue rims
+  // Neutralize both dark olive ink AND pale yellowish-green chroma fringe on lip/pout lower rims
   if (g > r * 0.86 && r < 145) {
     const nr = Math.max(r, Math.round((r + g) * 0.42));
     const ng = Math.min(g, Math.round(nr * 0.72 + 4));
     const nb = Math.min(b, Math.round(nr * 0.78 + 8));
     return [nr, ng, nb];
   }
-  if (g > r + 4 && r < 185) {
+  if (g > b + 22 && g > r * 0.86) {
+    const nr = Math.min(255, Math.max(r, Math.round((r + g) * 0.52)));
+    const ng = Math.min(g, Math.round(nr * 0.78));
+    const nb = Math.max(b, Math.round(nr * 0.68));
+    return [nr, ng, nb];
+  }
+  if (g > r + 4 && r < 210) {
     return [r, Math.round(r * 0.82), b];
   }
   return [r, g, b];
