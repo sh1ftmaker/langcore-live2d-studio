@@ -102,7 +102,7 @@ export class Live2DPhysicsEngine {
   ]);
 
   // Independent 2-stage Viewer-Right Side Hair (hair_side_L):
-  // Freely swings outward +X up to +1.25; softly drapes inward -X against cheek/neck at -0.68.
+  // Freely hangs straight down outward +X up to +1.25; tightly guarded inward (-0.24) so it NEVER covers the eyes!
   private hairSideLChain = new RotationalPendulumChain([
     {
       length: 0.95,
@@ -111,9 +111,9 @@ export class Live2DPhysicsEngine {
       stiffness: 6.5,
       gravityWeight: 1.0,
       scale: 1.75,
-      minAngle: -0.44,
+      minAngle: -0.14,
       maxAngle: 0.98,
-      minOutput: -0.68,
+      minOutput: -0.22,
       maxOutput: 1.25,
     },
     {
@@ -123,15 +123,15 @@ export class Live2DPhysicsEngine {
       stiffness: 18,
       gravityWeight: 1.05,
       scale: 2.05,
-      minAngle: -0.40,
+      minAngle: -0.12,
       maxAngle: 1.05,
-      minOutput: -0.68,
+      minOutput: -0.20,
       maxOutput: 1.25,
     },
   ]);
 
   // Independent 2-stage Viewer-Left Side Hair (hair_side_R):
-  // Exact mirror: freely swings outward -X down to -1.25; softly drapes inward +X at +0.68.
+  // Exact mirror: freely hangs straight down outward -X to -1.25; tightly guarded inward (+0.22) off the eyes!
   private hairSideRChain = new RotationalPendulumChain([
     {
       length: 0.95,
@@ -141,9 +141,9 @@ export class Live2DPhysicsEngine {
       gravityWeight: 1.0,
       scale: 1.75,
       minAngle: -0.98,
-      maxAngle: 0.44,
+      maxAngle: 0.14,
       minOutput: -1.25,
-      maxOutput: 0.68,
+      maxOutput: 0.22,
     },
     {
       length: 1.24,
@@ -153,9 +153,9 @@ export class Live2DPhysicsEngine {
       gravityWeight: 1.05,
       scale: 2.05,
       minAngle: -1.05,
-      maxAngle: 0.40,
+      maxAngle: 0.12,
       minOutput: -1.25,
-      maxOutput: 0.68,
+      maxOutput: 0.20,
     },
   ]);
 
