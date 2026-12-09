@@ -680,6 +680,23 @@ export class Live2DWebGLRenderer {
         y -= Math.abs(p.ParamRibbonSway) * 6.5 * tipPow;
         [x, y] = rotate2D(x, y, rootX, rootY, p.ParamRibbonSway * 0.16);
         [x, y] = evalBodyPoint(x, y, 0.96, true);
+      } else if (id === 'pauldron_R' || id === 'pauldron_L') {
+        const isLeft = id === 'pauldron_L';
+        const shoulderX = part.meta.pivot[0] * W;
+        const shoulderY = part.meta.pivot[1] * H;
+        const armParam = isLeft ? p.ParamArmL : p.ParamArmR;
+
+        // Rigid armor pauldron sits on top of torso/shoulder and follows ~45% of arm swing seamlessly
+        const breathSwing = (breath - 0.5) * 0.032 * (isLeft ? -1 : 1);
+        const physicsSwing = p.ParamSkirtSway * 0.03 + bzRad * 0.14;
+        const manualSwing = armParam * 0.12 * (isLeft ? -1 : 1);
+
+        [x, y] = rotate2D(x, y, shoulderX, shoulderY, breathSwing + physicsSwing + manualSwing);
+        const [liveShX, liveShY] = evalBodyPoint(shoulderX, shoulderY, 1.06, true);
+        const shRoll = bzRad * 0.52 * Math.min(1, 0.32 + 0.68 * calcUpperW(shoulderY));
+        const [rxP, ryP] = rotate2D(x - shoulderX, y - shoulderY, 0, 0, shRoll);
+        x = liveShX + rxP;
+        y = liveShY + ryP;
       } else if (id === 'arm_R' || id === 'arm_L') {
         const isLeft = id === 'arm_L';
         const shoulderX = part.meta.pivot[0] * W;

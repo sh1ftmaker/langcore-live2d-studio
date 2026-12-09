@@ -324,10 +324,9 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
   const yMin = Math.max(0, box.minY - 6);
   const yMax = Math.min(H - 1, box.maxY + 4);
 
-  // Locate saturated iris pixels (color-agnostic, ignoring excluded brow pixels!)
-  let sumX = 0, sumY = 0, count = 0;
-  let sumR = 0, sumG = 0, sumB = 0;
-  let irisMinX = W, irisMaxX = 0, irisMinY = H, irisMaxY = 0;
+  // Locate strongly saturated iris pixels (color-agnostic, immune to sclera/lash shadow!)
+  const irisPts = [];
+  let sumX = 0, sumY = 0, sumR = 0, sumG = 0, sumB = 0;
 
   for (let y = yMin; y <= yMax; y++) {
     for (let x = xMin; x <= xMax; x++) {
@@ -337,24 +336,32 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
       const g = featuresPng.data[i + 1];
       const b = featuresPng.data[i + 2];
       const a = featuresPng.data[i + 3];
-      if (a < 120) continue;
+      if (a < 140) continue;
       const sat = Math.max(r, g, b) - Math.min(r, g, b);
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      if (sat > 32 && lum > 28 && lum < 238) {
-        sumX += x; sumY += y; count++;
+      if (sat > 55 && lum > 28 && lum < 228) {
+        irisPts.push(x, y);
+        sumX += x; sumY += y;
         sumR += r; sumG += g; sumB += b;
-        if (x < irisMinX) irisMinX = x;
-        if (x > irisMaxX) irisMaxX = x;
-        if (y < irisMinY) irisMinY = y;
-        if (y > irisMaxY) irisMaxY = y;
       }
     }
   }
 
+  const count = irisPts.length / 2;
   const cx = count > 20 ? sumX / count : (box.minX + box.maxX) / 2;
   const cy = count > 20 ? sumY / count : (box.minY + box.maxY) / 2;
-  const rx = count > 20 ? Math.max(15, (irisMaxX - irisMinX) * 0.53) : Math.max(15, box.w * 0.30);
-  const ry = count > 20 ? Math.max(15, (irisMaxY - irisMinY) * 0.55) : Math.max(15, box.h * 0.42);
+  let varX = 0, varY = 0;
+  for (let k = 0; k < irisPts.length; k += 2) {
+    const dx = irisPts[k] - cx;
+    const dy = irisPts[k + 1] - cy;
+    varX += dx * dx;
+    varY += dy * dy;
+  }
+  const stdX = count > 20 ? Math.sqrt(varX / count) : 10;
+  const stdY = count > 20 ? Math.sqrt(varY / count) : 11;
+  // For an iris annulus (dark center pupil + colorful ring), true outer iris radius ~= 1.92 * std
+  const rx = count > 20 ? clamp(stdX * 1.92, 14, 27) : Math.max(15, box.w * 0.28);
+  const ry = count > 20 ? clamp(stdY * 1.92, 15, 28) : Math.max(15, box.h * 0.40);
   const avgR = count > 20 ? sumR / count : fallbackIrisRgb[0];
   const avgG = count > 20 ? sumG / count : fallbackIrisRgb[1];
   const avgB = count > 20 ? sumB / count : fallbackIrisRgb[2];
@@ -379,12 +386,17 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
       const dy = (y - cy) / ry;
       const dIris = Math.hypot(dx, dy);
 
-      const isUpperThinCrease = y <= cy - ry * 0.94 && lum > 55 && lum < 215 && sat < 65;
+      // Keep pupil & iris dark limbal ring strictly INSIDE the iris layer (never on static lashes!)
+      // Upper lash lies above the iris upper lid (y < cy - ry * 0.58) or outside the iris ellipse (dIris > 1.12).
+      // Lower lash lies strictly below the iris bottom (y > cy + ry * 0.88).
+      const isInsideIrisBody = dIris <= 1.12 && y >= cy - ry * 0.58 && y <= cy + ry * 0.88;
+      const isUpperThinCrease = y <= cy - ry * 0.96 && lum > 55 && lum < 215 && sat < 65;
       const isDarkLash =
-        (lum < 72 && sat < 48) ||
-        (y < cy - ry * 0.68 && lum < 155 && sat < 40) ||
-        (dIris > 1.06 && lum < 175 && sat < 42) ||
-        (y > cy + ry * 0.86 && lum < 168 && sat < 48);
+        !isInsideIrisBody &&
+        ((lum < 88 && sat < 55) ||
+          (y < cy - ry * 0.60 && lum < 165 && sat < 48) ||
+          (dIris > 1.12 && lum < 180 && sat < 45) ||
+          (y > cy + ry * 0.88 && lum < 172 && sat < 50));
 
       if (isUpperThinCrease) isCrease[y * W + x] = 1;
       else if (isDarkLash) isLash[y * W + x] = 1;
@@ -423,10 +435,31 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
     }
   }
 
+  // Smooth colTop & colBot with a 5-px box filter so the sclera silhouette is silky smooth at 200% zoom!
+  const smoothTop = new Int32Array(W).fill(9999);
+  const smoothBot = new Int32Array(W).fill(-1);
   for (let x = xMin; x <= xMax; x++) {
     if (colBot[x] < colTop[x]) continue;
-    const topY = Math.max(yMin, colTop[x] - 1);
-    const botY = Math.min(yMax, colBot[x] + 1);
+    let sumT = 0, sumB = 0, cnt = 0;
+    for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx;
+      if (nx >= xMin && nx <= xMax && colBot[nx] >= colTop[nx]) {
+        sumT += colTop[nx];
+        sumB += colBot[nx];
+        cnt++;
+      }
+    }
+    if (cnt > 0) {
+      smoothTop[x] = Math.round(sumT / cnt);
+      smoothBot[x] = Math.round(sumB / cnt);
+    }
+  }
+
+  for (let x = xMin; x <= xMax; x++) {
+    if (smoothBot[x] < smoothTop[x]) continue;
+    const topY = Math.max(yMin, smoothTop[x]);
+    const botY = Math.min(yMax, smoothBot[x] - 1);
+    if (botY <= topY) continue;
     const span = Math.max(1, botY - topY);
     for (let y = topY; y <= botY; y++) {
       const t = (y - topY) / span;
@@ -435,7 +468,7 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
       scleraPng.data[i] = Math.round(253 - shadow * 28);
       scleraPng.data[i + 1] = Math.round(252 - shadow * 26);
       scleraPng.data[i + 2] = Math.round(255 - shadow * 14);
-      scleraPng.data[i + 3] = y === topY ? 205 : y === botY ? 215 : 255;
+      scleraPng.data[i + 3] = y === topY ? 190 : y === botY ? 155 : y === botY - 1 ? 225 : 255;
     }
   }
 
@@ -462,25 +495,36 @@ function splitCommercialEye(featuresPng, box, fallbackIrisRgb = [130, 80, 190], 
         continue;
       }
 
-      const dx = (x - cx) / (rx * 1.06);
-      const dy = (y - cy) / (ry * 1.06);
+      // Include the entire iris + dark limbal ring + dark pupil (exclude white sclera outside iris!)
+      const dx = (x - cx) / (rx * 1.12);
+      const dy = (y - cy) / (ry * 1.08);
       const d = Math.hypot(dx, dy);
-      if (d > 1.05) continue;
+      if (d > 1.03) continue;
 
-      const edgeFade = d < 0.92 ? 1 : Math.max(0, (1.05 - d) / 0.13);
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
       const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      // Exclude white/grey sclera pixels outside the core iris while keeping dark limbal ring!
+      if (d > 0.78 && lum > 175 && sat < 36) continue;
 
-      const isMainHighlight = d < 0.88 && lum > 224 && sat < 68 && y < cy + ry * 0.45;
-      const isSubHighlight = d < 0.86 && y >= cy + ry * 0.20 && lum > 170 && sat > 32;
+      const edgeFade = d < 0.93 ? 1 : Math.max(0, (1.03 - d) / 0.10);
+
+      const isMainHighlight = d < 0.78 && lum > 224 && sat < 68 && y < cy + ry * 0.42;
+      const isSubHighlight = d < 0.80 && y >= cy + ry * 0.18 && lum > 170 && sat > 32;
 
       if (isMainHighlight) {
         hlMainPng.data[i] = r; hlMainPng.data[i + 1] = g; hlMainPng.data[i + 2] = b; hlMainPng.data[i + 3] = Math.round(a * edgeFade);
-        const tY = clamp((y - (cy - ry)) / (2 * ry), 0, 1);
-        const shade = 0.55 + tY * 0.65;
-        irisPng.data[i] = clamp(Math.round(avgR * shade), 0, 255);
-        irisPng.data[i + 1] = clamp(Math.round(avgG * shade), 0, 255);
-        irisPng.data[i + 2] = clamp(Math.round(avgB * shade), 0, 255);
+        // If highlight overlaps dark pupil center, inpaint dark pupil behind it; otherwise smooth iris tone
+        if (d < 0.36 && y > cy - ry * 0.30 && y < cy + ry * 0.30) {
+          irisPng.data[i] = clamp(Math.round(avgR * 0.22), 0, 255);
+          irisPng.data[i + 1] = clamp(Math.round(avgG * 0.20), 0, 255);
+          irisPng.data[i + 2] = clamp(Math.round(avgB * 0.28), 0, 255);
+        } else {
+          const tY = clamp((y - (cy - ry)) / (2 * ry), 0, 1);
+          const shade = 0.55 + tY * 0.65;
+          irisPng.data[i] = clamp(Math.round(avgR * shade), 0, 255);
+          irisPng.data[i + 1] = clamp(Math.round(avgG * shade), 0, 255);
+          irisPng.data[i + 2] = clamp(Math.round(avgB * shade), 0, 255);
+        }
         irisPng.data[i + 3] = Math.round(a * edgeFade);
       } else if (isSubHighlight) {
         hlSubPng.data[i] = r; hlSubPng.data[i + 1] = g; hlSubPng.data[i + 2] = b; hlSubPng.data[i + 3] = Math.round(a * 0.85 * edgeFade);
@@ -915,8 +959,129 @@ function processAvatar(av) {
   }
 
   // Symmetrical pairs split cleanly at MID_X
-  const armR = copyRegion(armsSleeves, (x) => x < MID_X);
-  const armL = copyRegion(armsSleeves, (x) => x >= MID_X);
+  let armR = copyRegion(armsSleeves, (x) => x < MID_X);
+  let armL = copyRegion(armsSleeves, (x) => x >= MID_X);
+
+  // For Knight: split shoulder pauldrons onto dedicated foreground layers (zIndex 8, 9 above torso!)
+  // so the ornate white-and-gold pauldrons cleanly overlap & hide the upper-arm/torso joint!
+  let pauldronR = null;
+  let pauldronL = null;
+  if (av.id === 'knight') {
+    const splitKnightPauldron = (armPng, isRightSide) => {
+      const armBox = findBBox(armPng, 20);
+      // Pauldron ends cleanly strictly ABOVE the black-and-gold bicep band (pTopY + 148)
+      const pTopY = armBox.y;
+      const pMaxY = pTopY + 148;
+      const pauldron = createEmpty(W, H);
+      const lowerArm = clonePng(armPng);
+
+      // Identify warm rosy/peach arm skin pixels right underneath the inner gold pauldron rim
+      const isSkinOrBand = new Uint8Array(W * H);
+      const isArmor = new Uint8Array(W * H);
+      for (let y = pTopY; y <= Math.min(H - 1, pMaxY + 16); y++) {
+        for (let x = armBox.x; x < armBox.x + armBox.w; x++) {
+          const i = (y * W + x) * 4;
+          const a = armPng.data[i + 3];
+          if (a < 16) continue;
+          const r = armPng.data[i], g = armPng.data[i + 1], b = armPng.data[i + 2];
+          // Rosy peach skin has high R > G + 36 and nearly equal G & B (whereas gold has G >> B!)
+          const isSkin = r > 155 && r - g > 36 && g - b < 24;
+          // Exclude narrow vertical dark inner-arm edge strictly below the gold shoulder hook (y > pTopY + 96)
+          const innerSkinEdge =
+            y > pTopY + 96 &&
+            (isRightSide ? x > armBox.x + armBox.w - 16 : x < armBox.x + 16);
+          if (y > pMaxY || isSkin || innerSkinEdge) {
+            isSkinOrBand[y * W + x] = 1;
+          } else {
+            isArmor[y * W + x] = 1;
+          }
+        }
+      }
+
+      // Keep the largest connected armor component in the upper shoulder region (the pauldron itself!)
+      // plus its immediate 2px dark outline
+      const pVisited = new Uint8Array(W * H);
+      const q = new Int32Array(W * H);
+      let bestComp = [];
+      for (let y = pTopY; y <= pMaxY; y++) {
+        for (let x = armBox.x; x < armBox.x + armBox.w; x++) {
+          const st = y * W + x;
+          if (pVisited[st] || !isArmor[st]) continue;
+          let hd = 0, tl = 0;
+          q[tl++] = st;
+          pVisited[st] = 1;
+          while (hd < tl) {
+            const cur = q[hd++];
+            const cx = cur % W, cy = (cur - cx) / W;
+            const nbs = [cur - 1, cur + 1, cur - W, cur + W];
+            for (const nb of nbs) {
+              if (nb >= 0 && nb < W * H && !pVisited[nb] && isArmor[nb]) {
+                pVisited[nb] = 1;
+                q[tl++] = nb;
+              }
+            }
+          }
+          if (tl > bestComp.length) {
+            bestComp = Array.from(q.subarray(0, tl));
+          }
+        }
+      }
+
+      const pauldronMask = new Uint8Array(W * H);
+      for (const p of bestComp) pauldronMask[p] = 1;
+      // Fill any tiny enclosed interior holes inside the armor plate (e.g. warm gold specular dots)
+      for (let y = pTopY + 2; y <= pMaxY - 2; y++) {
+        let minPx = W, maxPx = -1;
+        for (let x = armBox.x; x < armBox.x + armBox.w; x++) {
+          if (pauldronMask[y * W + x]) {
+            if (x < minPx) minPx = x;
+            if (x > maxPx) maxPx = x;
+          }
+        }
+        for (let x = minPx + 1; x < maxPx; x++) {
+          const p = y * W + x;
+          if (!pauldronMask[p] && !isSkinOrBand[p] && armPng.data[p * 4 + 3] > 20) {
+            pauldronMask[p] = 1;
+          }
+        }
+      }
+      // Include 1px adjacent outline pixels that aren't skin/band
+      const dilated = new Uint8Array(pauldronMask);
+      for (let y = pTopY; y <= pMaxY; y++) {
+        for (let x = armBox.x; x < armBox.x + armBox.w; x++) {
+          const p = y * W + x;
+          if (pauldronMask[p] || isSkinOrBand[p] || armPng.data[p * 4 + 3] < 16) continue;
+          if (pauldronMask[p - 1] || pauldronMask[p + 1] || pauldronMask[p - W] || pauldronMask[p + W]) {
+            dilated[p] = 1;
+          }
+        }
+      }
+
+      for (let y = pTopY; y <= pMaxY; y++) {
+        for (let x = armBox.x; x < armBox.x + armBox.w; x++) {
+          const p = y * W + x;
+          if (!dilated[p]) continue;
+          const i = p * 4;
+          pauldron.data[i] = armPng.data[i];
+          pauldron.data[i + 1] = armPng.data[i + 1];
+          pauldron.data[i + 2] = armPng.data[i + 2];
+          pauldron.data[i + 3] = armPng.data[i + 3];
+          // Only erase upper pauldron dome above y = pTopY + 122 from lowerArm so the lower bicep & band stay 100% solid!
+          if (y < pTopY + 122) {
+            lowerArm.data[i + 3] = 0;
+          }
+        }
+      }
+      return { pauldron, lowerArm };
+    };
+
+    const resR = splitKnightPauldron(armR, true);
+    const resL = splitKnightPauldron(armL, false);
+    pauldronR = resR.pauldron;
+    armR = resR.lowerArm;
+    pauldronL = resL.pauldron;
+    armL = resL.lowerArm;
+  }
   const earR = copyRegion(earsOnly, (x) => x < MID_X);
   const earL = copyRegion(earsOnly, (x) => x >= MID_X);
   const hairSideR = copyRegion(hairSides, (x) => x < MID_X);
@@ -1036,6 +1201,37 @@ function processAvatar(av) {
     { id: 'skirt_pleated', name: 'Skirt (Cloth Physics)', nameZh: '独立裙摆（布料物理）', group: 'body', zIndex: 6, pivot: [0.5, (skirtBox.y + 24) / H], meshCols: 16, meshRows: 14, ...saved.skirt_pleated },
     { id: 'jacket_torso', name: av.torsoLabel || 'Torso Outfit', nameZh: av.torsoLabelZh || '上装外甲', group: 'body', zIndex: 7, pivot: [0.5, (jacketBox.y + 45) / H], meshCols: 14, meshRows: 12, ...saved.jacket_torso },
   );
+
+  if (av.id === 'knight' && pauldronR && pauldronL) {
+    saved.pauldron_R = save(pauldronR, 'pauldron_R', 10);
+    saved.pauldron_L = save(pauldronL, 'pauldron_L', 10);
+    const prBox = saved.pauldron_R.rawBox;
+    const plBox = saved.pauldron_L.rawBox;
+    parts.push(
+      {
+        id: 'pauldron_R',
+        name: 'Right Shoulder Pauldron',
+        nameZh: '右肩铠甲护肩',
+        group: 'accessory',
+        zIndex: 8,
+        pivot: [(prBox.x + prBox.w * 0.72) / W, (prBox.y + prBox.h * 0.42) / H],
+        meshCols: 8,
+        meshRows: 8,
+        ...saved.pauldron_R,
+      },
+      {
+        id: 'pauldron_L',
+        name: 'Left Shoulder Pauldron',
+        nameZh: '左肩铠甲护肩',
+        group: 'accessory',
+        zIndex: 9,
+        pivot: [(plBox.x + plBox.w * 0.28) / W, (plBox.y + plBox.h * 0.42) / H],
+        meshCols: 8,
+        meshRows: 8,
+        ...saved.pauldron_L,
+      }
+    );
+  }
 
   if (av.id === 'punk' && extraSheet) {
     saved.hip_pouch_ribbon_L = save(extraSheet, 'hip_pouch_ribbon_L', 10);
