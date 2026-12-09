@@ -329,6 +329,36 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
         </div>
       </header>
 
+      {/* 1.5 Compact Floating Avatar Switcher Pill (Top-Left below top bar, clear of PiP & character head) */}
+      <div
+        role="tablist"
+        aria-label="Avatar"
+        className="fixed left-2.5 z-20 flex items-center p-0.5 rounded-full hig-material gap-0.5"
+        style={{ top: 'calc(max(8px, env(safe-area-inset-top)) + 56px)' }}
+      >
+        {STUDIO_CHARACTERS.map((char) => {
+          const active = activeCharacterId === char.id;
+          return (
+            <button
+              key={char.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onSelectCharacter(char.id)}
+              className="md3-interactive px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer whitespace-nowrap"
+              style={{
+                background: active ? 'var(--md-sys-color-primary)' : 'transparent',
+                color: active
+                  ? 'var(--md-sys-color-on-primary)'
+                  : 'var(--md-sys-color-on-surface-variant)',
+              }}
+            >
+              {t.charNames[char.id].name}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 2. Persistent Webcam / Privacy Landmarks Floating PiP (NEVER unmounts <video>!) */}
       <div
         onClick={() => {

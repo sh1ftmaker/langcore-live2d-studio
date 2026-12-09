@@ -1,0 +1,963 @@
+{
+  "modelName": "Royal Knight · NB3 Live2D",
+  "version": "3.0.0-nb3-live2d",
+  "canvasWidth": 864,
+  "canvasHeight": 1152,
+  "headPivot": [
+    0.5,
+    0.3107638888888889
+  ],
+  "neckPivot": [
+    0.5,
+    0.3385416666666667
+  ],
+  "eyeLCenter": [
+    0.57868291195387,
+    0.2347405882679086
+  ],
+  "eyeRCenter": [
+    0.46665135466205504,
+    0.23362685095114571
+  ],
+  "mouthCenter": [
+    0.5219907407407407,
+    0.2842881944444444
+  ],
+  "parts": [
+    {
+      "id": "back_hair",
+      "name": "Back Hair & Ponytail",
+      "nameZh": "后发与高马尾",
+      "group": "hair",
+      "zIndex": 0,
+      "pivot": [
+        0.5,
+        0.14583333333333334
+      ],
+      "meshCols": 16,
+      "meshRows": 14,
+      "src": "./models/knight/parts/back_hair.png",
+      "bounds": {
+        "x": 125,
+        "y": 4,
+        "w": 481,
+        "h": 628
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "cape_back",
+      "name": "Royal Knight Cape",
+      "nameZh": "皇家披风（布料物理）",
+      "group": "accessory",
+      "zIndex": 1,
+      "pivot": [
+        0.5,
+        0.3602430555555556
+      ],
+      "meshCols": 16,
+      "meshRows": 14,
+      "src": "./models/knight/parts/cape_back.png",
+      "bounds": {
+        "x": 52,
+        "y": 382,
+        "w": 767,
+        "h": 770
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "arm_R",
+      "name": "Right Arm",
+      "nameZh": "右臂与护甲",
+      "group": "body",
+      "zIndex": 2,
+      "pivot": [
+        0.32449074074074075,
+        0.3697916666666667
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./models/knight/parts/arm_R.png",
+      "bounds": {
+        "x": 27,
+        "y": 368,
+        "w": 332,
+        "h": 594
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "arm_L",
+      "name": "Left Arm",
+      "nameZh": "左臂与护甲",
+      "group": "body",
+      "zIndex": 3,
+      "pivot": [
+        0.7052777777777778,
+        0.3697916666666667
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./models/knight/parts/arm_L.png",
+      "bounds": {
+        "x": 536,
+        "y": 368,
+        "w": 308,
+        "h": 594
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "body_inner",
+      "name": "Inner Body & Neck",
+      "nameZh": "内搭躯干与颈部",
+      "group": "body",
+      "zIndex": 4,
+      "pivot": [
+        0.5,
+        0.3385416666666667
+      ],
+      "meshCols": 16,
+      "meshRows": 36,
+      "src": "./models/knight/parts/body_inner.png",
+      "bounds": {
+        "x": 224,
+        "y": 269,
+        "w": 426,
+        "h": 883
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "neck_shadow",
+      "name": "Dynamic Chin Shadow",
+      "nameZh": "动态下颌颈影",
+      "group": "body",
+      "zIndex": 5,
+      "pivot": [
+        0.5,
+        0.3298611111111111
+      ],
+      "meshCols": 6,
+      "meshRows": 4,
+      "clipBy": "body_inner",
+      "src": "./models/knight/parts/neck_shadow.png",
+      "bounds": {
+        "x": 402,
+        "y": 358,
+        "w": 64,
+        "h": 45
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "skirt_pleated",
+      "name": "Skirt (Cloth Physics)",
+      "nameZh": "独立裙摆（布料物理）",
+      "group": "body",
+      "zIndex": 6,
+      "pivot": [
+        0.5,
+        0.609375
+      ],
+      "meshCols": 16,
+      "meshRows": 14,
+      "src": "./models/knight/parts/skirt_pleated.png",
+      "bounds": {
+        "x": 173,
+        "y": 668,
+        "w": 527,
+        "h": 264
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "jacket_torso",
+      "name": "White & Gold Armor Bodice",
+      "nameZh": "白金骑士胸甲与腰带",
+      "group": "body",
+      "zIndex": 7,
+      "pivot": [
+        0.5,
+        0.3559027777777778
+      ],
+      "meshCols": 14,
+      "meshRows": 12,
+      "src": "./models/knight/parts/jacket_torso.png",
+      "bounds": {
+        "x": 303,
+        "y": 355,
+        "w": 289,
+        "h": 365
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "ear_R",
+      "name": "Right Ear",
+      "nameZh": "右耳（反视差景深）",
+      "group": "head",
+      "zIndex": 13,
+      "pivot": [
+        0.4213541666666667,
+        0.24487847222222225
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./models/knight/parts/ear_R.png",
+      "bounds": {
+        "x": 334,
+        "y": 250,
+        "w": 49,
+        "h": 70
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "ear_L",
+      "name": "Left Ear",
+      "nameZh": "左耳（反视差景深）",
+      "group": "head",
+      "zIndex": 14,
+      "pivot": [
+        0.6241898148148147,
+        0.24487847222222225
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./models/knight/parts/ear_L.png",
+      "bounds": {
+        "x": 520,
+        "y": 250,
+        "w": 50,
+        "h": 70
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "face_base",
+      "name": "Earless Face (4x4 Bezier)",
+      "nameZh": "无耳脸部底模",
+      "group": "head",
+      "zIndex": 15,
+      "pivot": [
+        0.5,
+        0.3107638888888889
+      ],
+      "meshCols": 14,
+      "meshRows": 14,
+      "src": "./models/knight/parts/face_base.png",
+      "bounds": {
+        "x": 344,
+        "y": 118,
+        "w": 216,
+        "h": 259
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "nose",
+      "name": "Nose (+2.5D Parallax)",
+      "nameZh": "鼻尖（高景深视差）",
+      "group": "face",
+      "zIndex": 16,
+      "pivot": [
+        0.49710648148148145,
+        0.2530381944444444
+      ],
+      "meshCols": 2,
+      "meshRows": 2,
+      "src": "./models/knight/parts/nose.png",
+      "bounds": {
+        "x": 400,
+        "y": 275,
+        "w": 59,
+        "h": 33
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_sclera",
+      "name": "Right Sclera (Mask)",
+      "nameZh": "右眼眼白（蒙版）",
+      "group": "face",
+      "zIndex": 17,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_R_sclera.png",
+      "bounds": {
+        "x": 349,
+        "y": 239,
+        "w": 86,
+        "h": 58
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_sclera",
+      "name": "Left Sclera (Mask)",
+      "nameZh": "左眼眼白（蒙版）",
+      "group": "face",
+      "zIndex": 18,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_L_sclera.png",
+      "bounds": {
+        "x": 471,
+        "y": 239,
+        "w": 86,
+        "h": 60
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_iris",
+      "name": "Right Iris (Jelly)",
+      "nameZh": "右眼虹膜（果冻物理）",
+      "group": "face",
+      "zIndex": 19,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "clipBy": "eye_R_sclera",
+      "src": "./models/knight/parts/eye_R_iris.png",
+      "bounds": {
+        "x": 375,
+        "y": 240,
+        "w": 57,
+        "h": 56
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_iris",
+      "name": "Left Iris (Jelly)",
+      "nameZh": "左眼虹膜（果冻物理）",
+      "group": "face",
+      "zIndex": 20,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "clipBy": "eye_L_sclera",
+      "src": "./models/knight/parts/eye_L_iris.png",
+      "bounds": {
+        "x": 471,
+        "y": 240,
+        "w": 63,
+        "h": 59
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_highlight_sub",
+      "name": "Right Sub-Sparkle",
+      "nameZh": "右眼次高光",
+      "group": "face",
+      "zIndex": 21,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_R_sclera",
+      "src": "./models/knight/parts/eye_R_highlight_sub.png",
+      "bounds": {
+        "x": 389,
+        "y": 270,
+        "w": 31,
+        "h": 24
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_highlight_sub",
+      "name": "Left Sub-Sparkle",
+      "nameZh": "左眼次高光",
+      "group": "face",
+      "zIndex": 22,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_L_sclera",
+      "src": "./models/knight/parts/eye_L_highlight_sub.png",
+      "bounds": {
+        "x": 483,
+        "y": 273,
+        "w": 33,
+        "h": 22
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_highlight_main",
+      "name": "Right Jelly Highlight",
+      "nameZh": "右眼果冻主高光",
+      "group": "face",
+      "zIndex": 23,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_R_sclera",
+      "src": "./models/knight/parts/eye_R_highlight_main.png",
+      "bounds": {
+        "x": 380,
+        "y": 257,
+        "w": 47,
+        "h": 27
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_highlight_main",
+      "name": "Left Jelly Highlight",
+      "nameZh": "左眼果冻主高光",
+      "group": "face",
+      "zIndex": 24,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_L_sclera",
+      "src": "./models/knight/parts/eye_L_highlight_main.png",
+      "bounds": {
+        "x": 477,
+        "y": 259,
+        "w": 51,
+        "h": 26
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_starry",
+      "name": "Right Starry Sparkle",
+      "nameZh": "右眼星芒",
+      "group": "face",
+      "zIndex": 25,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_R_sclera",
+      "src": "./models/knight/parts/eye_R_starry.png",
+      "bounds": {
+        "x": 373,
+        "y": 232,
+        "w": 61,
+        "h": 74
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_starry",
+      "name": "Left Starry Sparkle",
+      "nameZh": "左眼星芒",
+      "group": "face",
+      "zIndex": 26,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "clipBy": "eye_L_sclera",
+      "src": "./models/knight/parts/eye_L_starry.png",
+      "bounds": {
+        "x": 471,
+        "y": 234,
+        "w": 60,
+        "h": 72
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_lashes_lower",
+      "name": "Right Lower Lash",
+      "nameZh": "右眼下睫毛",
+      "group": "face",
+      "zIndex": 27,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./models/knight/parts/eye_R_lashes_lower.png",
+      "bounds": {
+        "x": 388,
+        "y": 279,
+        "w": 31,
+        "h": 12
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_lashes_lower",
+      "name": "Left Lower Lash",
+      "nameZh": "左眼下睫毛",
+      "group": "face",
+      "zIndex": 28,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./models/knight/parts/eye_L_lashes_lower.png",
+      "bounds": {
+        "x": 484,
+        "y": 280,
+        "w": 34,
+        "h": 15
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_lashes_upper",
+      "name": "Right Upper Lash",
+      "nameZh": "右眼上睫毛",
+      "group": "face",
+      "zIndex": 29,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_R_lashes_upper.png",
+      "bounds": {
+        "x": 350,
+        "y": 237,
+        "w": 84,
+        "h": 52
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_lashes_upper",
+      "name": "Left Upper Lash",
+      "nameZh": "左眼上睫毛",
+      "group": "face",
+      "zIndex": 30,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_L_lashes_upper.png",
+      "bounds": {
+        "x": 473,
+        "y": 238,
+        "w": 84,
+        "h": 52
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_crease",
+      "name": "Right Eyelid Crease",
+      "nameZh": "右眼双眼皮褶皱",
+      "group": "face",
+      "zIndex": 31,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./models/knight/parts/eye_R_crease.png",
+      "bounds": {
+        "x": 373,
+        "y": 240,
+        "w": 51,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_crease",
+      "name": "Left Eyelid Crease",
+      "nameZh": "左眼双眼皮褶皱",
+      "group": "face",
+      "zIndex": 32,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./models/knight/parts/eye_L_crease.png",
+      "bounds": {
+        "x": 483,
+        "y": 241,
+        "w": 49,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_closed",
+      "name": "Right Closed Smile",
+      "nameZh": "右眼微笑闭眼",
+      "group": "face",
+      "zIndex": 33,
+      "pivot": [
+        0.46665135466205504,
+        0.23362685095114571
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_R_closed.png",
+      "bounds": {
+        "x": 348,
+        "y": 241,
+        "w": 87,
+        "h": 40
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_closed",
+      "name": "Left Closed Smile",
+      "nameZh": "左眼微笑闭眼",
+      "group": "face",
+      "zIndex": 34,
+      "pivot": [
+        0.57868291195387,
+        0.2347405882679086
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/eye_L_closed.png",
+      "bounds": {
+        "x": 471,
+        "y": 243,
+        "w": 86,
+        "h": 40
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_cavity",
+      "name": "Mouth Cavity (Mask)",
+      "nameZh": "口腔内壁（蒙版）",
+      "group": "face",
+      "zIndex": 35,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 8,
+      "meshRows": 6,
+      "src": "./models/knight/parts/mouth_cavity.png",
+      "bounds": {
+        "x": 417,
+        "y": 302,
+        "w": 69,
+        "h": 54
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_tongue",
+      "name": "Mouth Tongue",
+      "nameZh": "舌头（蒙版裁剪）",
+      "group": "face",
+      "zIndex": 36,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 6,
+      "meshRows": 4,
+      "clipBy": "mouth_cavity",
+      "src": "./models/knight/parts/mouth_tongue.png",
+      "bounds": {
+        "x": 417,
+        "y": 316,
+        "w": 68,
+        "h": 40
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_teeth",
+      "name": "Upper Teeth",
+      "nameZh": "上排牙齿（蒙版裁剪）",
+      "group": "face",
+      "zIndex": 37,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "clipBy": "mouth_cavity",
+      "src": "./models/knight/parts/mouth_teeth.png",
+      "bounds": {
+        "x": 430,
+        "y": 305,
+        "w": 43,
+        "h": 15
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_lip_open",
+      "name": "Open Lip Outline",
+      "nameZh": "张口唇线（A/I/E）",
+      "group": "face",
+      "zIndex": 38,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 8,
+      "meshRows": 6,
+      "src": "./models/knight/parts/mouth_lip_open.png",
+      "bounds": {
+        "x": 417,
+        "y": 302,
+        "w": 69,
+        "h": 54
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_pout",
+      "name": "Rounded Pout O/U",
+      "nameZh": "嘟嘴圆唇（O/U 专用）",
+      "group": "face",
+      "zIndex": 39,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./models/knight/parts/mouth_pout.png",
+      "bounds": {
+        "x": 396,
+        "y": 294,
+        "w": 113,
+        "h": 59
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_closed",
+      "name": "Closed Lip Line",
+      "nameZh": "闭口微笑唇线",
+      "group": "face",
+      "zIndex": 40,
+      "pivot": [
+        0.5219907407407407,
+        0.2842881944444444
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./models/knight/parts/mouth_closed.png",
+      "bounds": {
+        "x": 428,
+        "y": 317,
+        "w": 46,
+        "h": 21
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "brow_R",
+      "name": "Right Eyebrow",
+      "nameZh": "右眉毛",
+      "group": "face",
+      "zIndex": 41,
+      "pivot": [
+        0.45891203703703703,
+        0.1931423611111111
+      ],
+      "meshCols": 8,
+      "meshRows": 2,
+      "src": "./models/knight/parts/brow_R.png",
+      "bounds": {
+        "x": 357,
+        "y": 209,
+        "w": 79,
+        "h": 27
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "brow_L",
+      "name": "Left Eyebrow",
+      "nameZh": "左眉毛",
+      "group": "face",
+      "zIndex": 42,
+      "pivot": [
+        0.5891203703703703,
+        0.1948784722222222
+      ],
+      "meshCols": 8,
+      "meshRows": 2,
+      "src": "./models/knight/parts/brow_L.png",
+      "bounds": {
+        "x": 471,
+        "y": 211,
+        "w": 76,
+        "h": 27
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_R",
+      "name": "Right Side Hair",
+      "nameZh": "右侧发（三段摆）",
+      "group": "hair",
+      "zIndex": 43,
+      "pivot": [
+        0.43096064814814816,
+        0.1232638888888889
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./models/knight/parts/hair_side_R.png",
+      "bounds": {
+        "x": 298,
+        "y": 108,
+        "w": 119,
+        "h": 316
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_L",
+      "name": "Left Side Hair",
+      "nameZh": "左侧发（三段摆）",
+      "group": "hair",
+      "zIndex": 44,
+      "pivot": [
+        0.6097222222222222,
+        0.125
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./models/knight/parts/hair_side_L.png",
+      "bounds": {
+        "x": 479,
+        "y": 110,
+        "w": 128,
+        "h": 316
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_bangs",
+      "name": "Front Bangs & Crown",
+      "nameZh": "前刘海与头顶发冠",
+      "group": "hair",
+      "zIndex": 45,
+      "pivot": [
+        0.5,
+        0.11631944444444445
+      ],
+      "meshCols": 14,
+      "meshRows": 12,
+      "src": "./models/knight/parts/hair_bangs.png",
+      "bounds": {
+        "x": 298,
+        "y": 92,
+        "w": 309,
+        "h": 239
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "ahoge",
+      "name": "Bouncy Ahoge",
+      "nameZh": "独立呆毛（高弹物理）",
+      "group": "hair",
+      "zIndex": 46,
+      "pivot": [
+        0.5251132930513595,
+        0.09114583333333333
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./models/knight/parts/ahoge.png",
+      "bounds": {
+        "x": 374,
+        "y": 16,
+        "w": 167,
+        "h": 105
+      },
+      "visible": true,
+      "opacity": 1
+    }
+  ]
+}

@@ -262,6 +262,9 @@ const ZH_CN: TranslationDict = {
     smug: '得意坏笑',
   },
   charNames: {
+    knight: { name: '骑士', studioTitle: '骑士 Live2D Studio' },
+    goth: { name: '哥特', studioTitle: '哥特 Live2D Studio' },
+    punk: { name: '朋克', studioTitle: '朋克 Live2D Studio' },
     langcore: { name: '语核酱', studioTitle: '语核酱 Studio' },
   },
   paramLabels: {
@@ -420,6 +423,9 @@ const ZH_TW: TranslationDict = {
     smug: '得意壞笑',
   },
   charNames: {
+    knight: { name: '騎士', studioTitle: '騎士 Live2D Studio' },
+    goth: { name: '哥德', studioTitle: '哥德 Live2D Studio' },
+    punk: { name: '龐克', studioTitle: '龐克 Live2D Studio' },
     langcore: { name: '語核醬', studioTitle: '語核醬 Studio' },
   },
   paramLabels: {
@@ -578,6 +584,9 @@ const EN: TranslationDict = {
     smug: 'Smug',
   },
   charNames: {
+    knight: { name: 'Knight', studioTitle: 'Knight Live2D Studio' },
+    goth: { name: 'Goth', studioTitle: 'Goth Live2D Studio' },
+    punk: { name: 'Punk', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: 'LangCore', studioTitle: 'LangCore Studio' },
   },
   paramLabels: {
@@ -736,6 +745,9 @@ const JA: TranslationDict = {
     smug: 'ドヤ顔',
   },
   charNames: {
+    knight: { name: 'ナイト', studioTitle: 'Knight Live2D Studio' },
+    goth: { name: 'ゴス', studioTitle: 'Goth Live2D Studio' },
+    punk: { name: 'パンク', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: '語核ちゃん', studioTitle: 'LangCore Studio' },
   },
   paramLabels: {
@@ -894,6 +906,9 @@ const KO: TranslationDict = {
     smug: '능글미소',
   },
   charNames: {
+    knight: { name: '나이트', studioTitle: 'Knight Live2D Studio' },
+    goth: { name: '고스', studioTitle: 'Goth Live2D Studio' },
+    punk: { name: '펑크', studioTitle: 'Punk Live2D Studio' },
     langcore: { name: '랑코어', studioTitle: 'LangCore Studio' },
   },
   paramLabels: {

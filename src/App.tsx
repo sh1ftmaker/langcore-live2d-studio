@@ -33,9 +33,19 @@ function getIsMobileViewport(): boolean {
   return window.innerWidth < 1024;
 }
 
+function getInitialCharacterId(): StudioCharacter['id'] {
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('avatar');
+    if (q && STUDIO_CHARACTERS.some((c) => c.id === q)) {
+      return q as StudioCharacter['id'];
+    }
+  }
+  return 'knight';
+}
+
 export function App() {
   const { t } = useI18n();
-  const [activeCharacterId, setActiveCharacterId] = useState<StudioCharacter['id']>('langcore');
+  const [activeCharacterId, setActiveCharacterId] = useState<StudioCharacter['id']>(getInitialCharacterId);
   const [isMobile, setIsMobile] = useState<boolean>(getIsMobileViewport);
   const [mobileSheet, setMobileSheet] = useState<MobileSheetId>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -314,6 +324,29 @@ export function App() {
       },
       setCursorTarget: (x: number, y: number) => {
         cursorTargetRef.current = { x, y };
+      },
+      setCharacter: (id: StudioCharacter['id']) => {
+        setActiveCharacterId(id);
+      },
+      setExpression: (id: string) => {
+        setActiveExpressionId(id);
+        setActiveVowelId(null);
+        const preset = EXPRESSION_PRESETS.find((e) => e.id === id);
+        if (preset) {
+          targetExprRef.current = { ...preset.params };
+        }
+      },
+      setParams: (patch: Partial<ParamValues>) => {
+        setTrackingMode('manual');
+        targetExprRef.current = null;
+        Object.assign(manualParamsRef.current, patch);
+        setUiParams({ ...manualParamsRef.current });
+      },
+      setWireframe: (show: boolean) => {
+        setRenderOptions((p) => ({ ...p, showMeshWireframe: show }));
+      },
+      setTheme: (next: 'light' | 'dark') => {
+        setTheme(next);
       },
     };
     return () => {
@@ -671,10 +704,10 @@ export function App() {
     if (!dataUrl) return;
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `langcore-live2d-${Date.now()}.png`;
+    a.download = `${activeCharacterId}-live2d-${Date.now()}.png`;
     a.click();
     showToast('已保存快照');
-  }, [showToast]);
+  }, [activeCharacterId, showToast]);
 
   const handleExportRigJson = useCallback(() => {
     if (!manifest) return;
@@ -687,11 +720,11 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'langcore-live2d-rig.json';
+    a.download = `${activeCharacterId}-live2d-rig.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('已导出 Rig 配置');
-  }, [manifest, physicsConfig, showToast]);
+  }, [activeCharacterId, manifest, physicsConfig, showToast]);
 
   // Desktop mouse wheel & drag pan
   const handleStageWheel = (e: React.WheelEvent) => {

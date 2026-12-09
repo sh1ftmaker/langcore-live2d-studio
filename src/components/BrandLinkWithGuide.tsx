@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/translations';
 export const LANGCORE_CN_URL = 'https://langcore.cn/?s=misaka';
 export const NOUMI_GLOBAL_URL = 'https://noumi.ai/?s=misaka';
 export const X_POST_URL = 'https://x.com/misakagogogo/status/2130546112713179347';
-export const GITHUB_REPO_URL = 'https://github.com/Misakago/langcore-live2d-studio';
+export const GITHUB_REPO_URL = 'https://github.com/sh1ftmaker/langcore-live2d-studio';
 
 export const XLogoIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -35,10 +35,8 @@ export const BrandLinkWithGuide: React.FC<BrandLinkWithGuideProps> = ({ suffix }
   const targetUrl = isChinese ? LANGCORE_CN_URL : NOUMI_GLOBAL_URL;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setShowGuide(true);
-    }, 850);
-    return () => window.clearTimeout(timer);
+    // Keep initial studio chrome ultra-clean without an auto-popping promo dialog
+    setShowGuide(false);
   }, []);
 
   const dismiss = () => {

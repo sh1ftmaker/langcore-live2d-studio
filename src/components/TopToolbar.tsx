@@ -61,9 +61,40 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
   return (
     <header className="fixed top-3 left-3 right-3 z-30 h-13 px-3 rounded-[18px] hig-material flex items-center justify-between gap-3">
-      {/* Left: Minimal Studio Title with blue LangCore link & first-visit guide */}
-      <div className="flex items-center min-w-0 pl-1">
+      {/* Left: Minimal Studio Title + Avatar Switcher Pill */}
+      <div className="flex items-center gap-2.5 min-w-0 pl-1">
         <BrandLinkWithGuide suffix={activeCharMeta.studioTitle.replace(/^LangCore\s*/i, '')} />
+        <div
+          role="tablist"
+          aria-label="Avatar"
+          className="flex items-center p-0.5 rounded-full gap-0.5 shrink-0"
+          style={{
+            background: 'var(--md-sys-color-surface-container-high)',
+            border: '1px solid var(--md-sys-color-outline-variant)',
+          }}
+        >
+          {STUDIO_CHARACTERS.map((char) => {
+            const active = activeCharacterId === char.id;
+            return (
+              <button
+                key={char.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSelectCharacter(char.id)}
+                className="md3-interactive px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
+                style={{
+                  background: active ? 'var(--md-sys-color-primary-container)' : 'transparent',
+                  color: active
+                    ? 'var(--md-sys-color-on-primary-container)'
+                    : 'var(--md-sys-color-on-surface-variant)',
+                }}
+              >
+                {t.charNames[char.id].name}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Center: Segmented Mode Switcher */}

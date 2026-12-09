@@ -347,10 +347,10 @@ export class Live2DWebGLRenderer {
 
     const bodyPivotX = W * 0.5;
     const bodyPivotY = H * 0.88;
-    const neckBase0X = W * 0.5;
-    const neckBase0Y = 412; // anatomical collarbone / turtleneck top
+    const neckBase0X = manifest.neckPivot[0] * W;
+    const neckBase0Y = manifest.neckPivot[1] * H; // anatomical collarbone / neck base from manifest
     const headBase0X = manifest.headPivot[0] * W;
-    const headBase0Y = manifest.headPivot[1] * H; // 368: chin / skull-base joint
+    const headBase0Y = manifest.headPivot[1] * H; // chin / skull-base joint from manifest
 
     // ------------------------------------------------------------------
     // 1. UNIFIED BODY FORWARD KINEMATICS (shared identically by body_inner,
@@ -592,14 +592,15 @@ export class Live2DWebGLRenderer {
         this.warpDy[8 + c] = -Math.abs(s1) * 0.14;
         this.warpDy[12 + c] = -Math.abs(s2) * 0.19;
       }
-    } else if (id === 'skirt_pleated') {
-      // Independent Pleated Skirt 4x4 Cubic Bezier Cloth Deformer!
-      // Row 0 = waist belt (locked to body), Row 1..3 = progressively billowing pleats!
+    } else if (id === 'skirt_pleated' || id === 'cape_back') {
+      // Independent Pleated Skirt / Rear Cape 4x4 Cubic Bezier Cloth Deformer!
+      // Row 0 = waist/shoulder anchor (locked to body), Row 1..3 = progressively billowing cloth!
       this.warpDx.fill(0);
       this.warpDy.fill(0);
-      const sway1 = p.ParamSkirtSway * 16;
-      const sway2 = p.ParamSkirtSway * 34;
-      const flare = Math.abs(p.ParamSkirtSway) * 15 + breath * 4.0;
+      const isCape = id === 'cape_back';
+      const sway1 = p.ParamSkirtSway * (isCape ? 18 : 16) + (isCape ? p.ParamRibbonSway * 10 : 0);
+      const sway2 = p.ParamSkirtSway * (isCape ? 38 : 34) + (isCape ? p.ParamRibbonSway * 22 : 0);
+      const flare = Math.abs(p.ParamSkirtSway) * (isCape ? 18 : 15) + breath * 4.0;
       for (let c = 0; c < 4; c++) {
         const side = (c - 1.5) / 1.5; // -1..1
         this.warpDx[4 + c] = sway1 * 0.45 + side * flare * 0.25;
@@ -639,11 +640,11 @@ export class Live2DWebGLRenderer {
         const hemFloat = p.ParamSkirtSway * 7.0 * Math.pow(v, 1.5);
         x += lapelSpread + hemFloat;
         [x, y] = evalBodyPoint(x, y, 1.1, true);
-      } else if (id === 'skirt_pleated') {
+      } else if (id === 'skirt_pleated' || id === 'cape_back') {
         const [wdx, wdy] = evalCubicWarpDelta(u, v, this.warpDx, this.warpDy);
         x += wdx;
         y += wdy;
-        [x, y] = evalBodyPoint(x, y, 1.05, true);
+        [x, y] = evalBodyPoint(x, y, id === 'cape_back' ? 0.94 : 1.05, true);
       } else if (id === 'strap_R' || id === 'strap_L') {
         const rootX = part.meta.pivot[0] * W;
         const rootY = part.meta.pivot[1] * H;
@@ -978,6 +979,20 @@ export class Live2DWebGLRenderer {
         x += p.ParamHairFront * 15 * tipW;
         y -= Math.abs(p.ParamHairFront) * 2.8 * tipW;
         [x, y] = applyHeadTransform(x, y, 0.88, 0.82, 0.05);
+      } else if (id === 'headgear_crown') {
+        const cPivotX = part.meta.pivot[0] * W;
+        const cPivotY = part.meta.pivot[1] * H;
+        y = cPivotY + (y - cPivotY) * (1 + p.ParamCatEarBounce * 0.045);
+        [x, y] = rotate2D(x, y, cPivotX, cPivotY, p.ParamAhoge * 0.05);
+        [x, y] = applyHeadTransform(x, y, 0.56, 0.86, 0.05);
+      } else if (id === 'headgear_roses') {
+        const rPivotX = part.meta.pivot[0] * W;
+        const rPivotY = part.meta.pivot[1] * H;
+        const ribbonTip = Math.pow(v, 1.5);
+        x += p.ParamHairBack1 * 12 * ribbonTip + p.ParamRibbonSway * 10 * ribbonTip;
+        y += p.ParamCatEarBounce * 3.5 * (1 - v);
+        [x, y] = rotate2D(x, y, rPivotX, rPivotY, p.ParamCatEarBounce * 0.09 + p.ParamHairBack1 * 0.06);
+        [x, y] = applyHeadTransform(x, y, -0.18, 0.14, 0.05);
       } else if (id === 'ahoge') {
         const rootX = part.meta.pivot[0] * W;
         const rootY = part.meta.pivot[1] * H;

@@ -68,13 +68,16 @@ export interface PartRect {
 }
 
 export interface StudioCharacter {
-  id: 'langcore';
+  id: 'knight' | 'goth' | 'punk' | 'langcore';
   name: string;
   studioTitle: string;
   rigUrl: string;
 }
 
 export const STUDIO_CHARACTERS: StudioCharacter[] = [
+  { id: 'knight', name: 'Knight', studioTitle: 'Knight Studio', rigUrl: './models/knight/rig.json' },
+  { id: 'goth', name: 'Goth', studioTitle: 'Goth Studio', rigUrl: './models/goth/rig.json' },
+  { id: 'punk', name: 'Punk', studioTitle: 'Punk Studio', rigUrl: './models/punk/rig.json' },
   { id: 'langcore', name: '语核酱', studioTitle: '语核酱 Studio', rigUrl: './model/rig.json' },
 ];
 
