@@ -507,15 +507,16 @@ export class Live2DPhysicsEngine {
     input: ParamValues,
     config: PhysicsConfig,
     allowAutoBlink: boolean,
-    earTwitch = 0
+    earTwitch = 0,
+    allowAutoBreath = true
   ): ParamValues {
     const dt = clamp(dtRaw, 0.001, 0.05);
     this.elapsed += dt;
 
     const out: ParamValues = { ...input };
 
-    // 1. Natural Breathing cycle
-    if (config.breathEnabled) {
+    // 1. Natural Breathing cycle (skipped when LivelyIdle already drives uneven physiological breathing!)
+    if (config.breathEnabled && allowAutoBreath) {
       const wave = 0.5 + 0.5 * Math.sin(this.elapsed * 1.82 * config.breathSpeed);
       out.ParamBreath = clamp(wave * Math.min(1.4, config.breathAmp), 0, 1);
     }
@@ -561,9 +562,9 @@ export class Live2DPhysicsEngine {
 
     // 4. Rotational Pendulum & Soft-Body Physics3 Simulation
     if (config.enabled) {
-      // Filtered raw velocities (clamped against single-frame slider jumps / dt spikes)
-      const alphaV = 1 - Math.exp(-dt * 28);
-      const alphaA = 1 - Math.exp(-dt * 20);
+      // Silky derivative low-pass filters (eliminates webcam micro-jitter while preserving full juicy swing!)
+      const alphaV = 1 - Math.exp(-dt * 14);
+      const alphaA = 1 - Math.exp(-dt * 9.5);
 
       const rawVx = clamp((out.ParamAngleX - this.prevAngleX) / dt, -260, 260);
       const rawVy = clamp((out.ParamAngleY - this.prevAngleY) / dt, -260, 260);

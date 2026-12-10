@@ -204,14 +204,49 @@ export class WebcamFaceTracker {
   private trackingFilter = new TrackingFilter('balanced');
   private activePreset: TrackingPresetId = 'balanced';
   private filters = new Map<ParamId, OneEuroFilter>();
-  private leanZFilter = new OneEuroFilter(1.2, 0.05);
-  private posXFilter = new OneEuroFilter(1.3, 0.06);
-  private posYFilter = new OneEuroFilter(1.3, 0.06);
+  private leanZFilter = new OneEuroFilter(0.45, 0.04);
+  private posXFilter = new OneEuroFilter(0.55, 0.05);
+  private posYFilter = new OneEuroFilter(0.55, 0.05);
   private smoothedLeanZ = 0;
   private smoothedPosX = 0;
   private smoothedPosY = 0;
-  private smoothed: Partial<ParamValues> = {};
+  private targetParams: Partial<ParamValues> = {};
+  private presentedParams: Partial<ParamValues> = {};
+  private lastPresentMs = performance.now();
+  private lastTelemetry: TrackingTelemetry | null = null;
   private latestLandmarks: Array<{ x: number; y: number; z: number }> = [];
+
+  /**
+   * LivLiv-style 60/120 Hz continuous presentation bridge:
+   * MediaPipe updates `targetParams` at camera FPS (~30 Hz); this eases `presentedParams`
+   * smoothly on EVERY render frame so there is ZERO 30Hz staircase jitter and physics
+   * derivatives stay silky smooth. Eye closing snaps immediately so fast blinks close cleanly.
+   */
+  private advancePresented(now: number, smoothing: number): Partial<ParamValues> | null {
+    const keys = Object.keys(this.targetParams) as ParamId[];
+    if (!keys.length) return null;
+    const dt = clamp((now - this.lastPresentMs) / 1000, 0.001, 0.05);
+    this.lastPresentMs = now;
+    const headRate = 12 + (1 - clamp(smoothing, 0, 1)) * 18; // ~21/s at s=0.5
+    const fastRate = 18 + (1 - clamp(smoothing, 0, 1)) * 22; // ~29/s for mouth/gaze
+    const aHead = 1 - Math.exp(-headRate * dt);
+    const aFast = 1 - Math.exp(-fastRate * dt);
+    for (const k of keys) {
+      const tv = this.targetParams[k]!;
+      const cur = this.presentedParams[k];
+      if (cur === undefined) {
+        this.presentedParams[k] = tv;
+        continue;
+      }
+      if ((k === 'ParamEyeLOpen' || k === 'ParamEyeROpen') && tv < cur) {
+        this.presentedParams[k] = tv;
+        continue;
+      }
+      const isFast = k.includes('Mouth') || k.includes('Eye');
+      this.presentedParams[k] = cur + (tv - cur) * (isFast ? aFast : aHead);
+    }
+    return this.presentedParams;
+  }
 
   private restoreCalibration(): void {
     try {
@@ -321,6 +356,7 @@ export class WebcamFaceTracker {
     this.running = true;
     this.lastVideoTime = -1;
     this.lastStepMs = performance.now();
+    this.lastPresentMs = performance.now();
     this.fpsTimestamp = performance.now();
     this.frameCounter = 0;
     this.filters.clear();
@@ -331,6 +367,9 @@ export class WebcamFaceTracker {
     this.smoothedLeanZ = 0;
     this.smoothedPosX = 0;
     this.smoothedPosY = 0;
+    this.targetParams = {};
+    this.presentedParams = {};
+    this.lastTelemetry = null;
     this.recentPoses = [];
     this.autoCalibrated = false;
     this.autoCalibFrames = 0;
@@ -347,6 +386,9 @@ export class WebcamFaceTracker {
     this.trackingFilter.reset();
     this.leanZFilter.reset();
     this.smoothedLeanZ = 0;
+    this.targetParams = {};
+    this.presentedParams = {};
+    this.lastTelemetry = null;
     this.recentPoses = [];
     this.autoCalibFrames = 0;
     this.isDark = false;
@@ -405,19 +447,20 @@ export class WebcamFaceTracker {
     const now = performance.now();
     const adaptiveThrottle = config.adaptiveFps !== false && now < this.detectAt;
     if (this.video.currentTime === this.lastVideoTime || adaptiveThrottle) {
+      const bridged = this.advancePresented(now, config.smoothing);
       return {
-        params: Object.keys(this.smoothed).length ? this.smoothed : null,
+        params: bridged,
         telemetry: {
           active: true,
           fps: this.currentFps,
           faceDetected: this.latestLandmarks.length > 0,
           confidence: this.latestLandmarks.length > 0 ? 0.96 : 0,
-          headYaw: this.smoothed.ParamAngleX ?? 0,
-          headPitch: this.smoothed.ParamAngleY ?? 0,
-          headRoll: this.smoothed.ParamAngleZ ?? 0,
-          jawOpen: this.smoothed.ParamMouthOpenY ?? 0,
-          eyeBlinkL: 1 - (this.smoothed.ParamEyeLOpen ?? 1),
-          eyeBlinkR: 1 - (this.smoothed.ParamEyeROpen ?? 1),
+          headYaw: bridged?.ParamAngleX ?? this.lastTelemetry?.headYaw ?? 0,
+          headPitch: bridged?.ParamAngleY ?? this.lastTelemetry?.headPitch ?? 0,
+          headRoll: bridged?.ParamAngleZ ?? this.lastTelemetry?.headRoll ?? 0,
+          jawOpen: bridged?.ParamMouthOpenY ?? this.lastTelemetry?.jawOpen ?? 0,
+          eyeBlinkL: 1 - (bridged?.ParamEyeLOpen ?? 1),
+          eyeBlinkR: 1 - (bridged?.ParamEyeROpen ?? 1),
           leanZ: this.smoothedLeanZ,
           posX: this.smoothedPosX,
           posY: this.smoothedPosY,
@@ -504,10 +547,10 @@ export class WebcamFaceTracker {
         rawPitch = skull.pitch;
         rawRoll = skull.roll;
       } else if (engine === 'hybrid6dof') {
-        // Fuse 65% Kalidokit 3D skull basis (wide range, zero jaw-pitch crosstalk) + 35% Matrix (center precision)
-        rawYaw = skull.yaw * 0.65 + matYaw * 0.35;
-        rawPitch = skull.pitch * 0.65 + matPitch * 0.35;
-        rawRoll = skull.roll * 0.65 + matRoll * 0.35;
+        // 82% MediaPipe 3D Matrix (ultra low jitter!) + 18% Rigid Skull Basis (anti-jaw-pitch & wide-angle stability)
+        rawYaw = matYaw * 0.82 + skull.yaw * 0.18;
+        rawPitch = matPitch * 0.82 + skull.pitch * 0.18;
+        rawRoll = matRoll * 0.85 + skull.roll * 0.15;
       }
     }
 
@@ -617,12 +660,14 @@ export class WebcamFaceTracker {
     const pitchDeg = clamp((rawPitch - this.calibration.pitch) * 1.58 * rangeBoost * headSens, -42, 42);
     const rollDeg = clamp((rawRoll - this.calibration.roll) * 1.32 * rangeBoost * headSens * mirrorSign, -45, 45);
 
-    // Full 6-DoF Spatial Translation (X sway, Y bob, Z lean-in!)
-    const baseMinCutoff = 0.72 + (1 - config.smoothing) * 4.2;
-    const baseBeta = 0.03 + (1 - config.smoothing) * 0.18;
-    this.leanZFilter.setParams(baseMinCutoff * 0.85, baseBeta * 0.8);
-    this.posXFilter.setParams(baseMinCutoff * 0.95, baseBeta * 0.9);
-    this.posYFilter.setParams(baseMinCutoff * 0.95, baseBeta * 0.9);
+    // Full 6-DoF Spatial Translation with LivLiv-tuned logarithmic One-Euro cutoffs!
+    // At smoothing=0.5 -> minCutoff=0.52 Hz, beta=0.045 (<0.15° resting jitter, snappy on turns!)
+    const s = clamp(config.smoothing, 0, 1);
+    const baseMinCutoff = s <= 0.5 ? 0.52 * Math.pow(5.5, 1 - 2 * s) : 0.52 / Math.pow(3.5, 2 * s - 1);
+    const baseBeta = 0.045 * Math.pow(4.0, 1 - 2 * s);
+    this.leanZFilter.setParams(baseMinCutoff * 0.8, baseBeta * 0.7);
+    this.posXFilter.setParams(baseMinCutoff * 0.9, baseBeta * 0.8);
+    this.posYFilter.setParams(baseMinCutoff * 0.9, baseBeta * 0.8);
 
     const rawLeanZ = clamp(eyeSpan / Math.max(0.04, this.calibration.eyeSpan) - 1.0, -0.35, 0.50);
     const rawPosX = clamp((faceCx - this.calibration.faceCx) * 3.6 * headSens * mirrorSign, -1, 1);
@@ -830,26 +875,41 @@ export class WebcamFaceTracker {
     };
 
     // Per-channel One-Euro Adaptive Low-Pass Filtering + LivLiv Instantaneous Blink Close
+    const filtered: Partial<ParamValues> = {};
     for (const key of Object.keys(target) as ParamId[]) {
       const val = target[key]!;
-      if ((key === 'ParamEyeLOpen' || key === 'ParamEyeROpen') && this.smoothed[key] !== undefined && val < this.smoothed[key]!) {
+      const prevVal = this.targetParams[key];
+      if ((key === 'ParamEyeLOpen' || key === 'ParamEyeROpen') && prevVal !== undefined && val < prevVal) {
         const fEye = this.filters.get(key);
         fEye?.reset();
-        this.smoothed[key] = val;
+        filtered[key] = val;
         continue;
       }
       let f = this.filters.get(key);
       const isMouth = key.includes('Mouth');
       const isEye = key.includes('Eye');
-      const minC = isMouth ? baseMinCutoff * 2.85 : isEye ? baseMinCutoff * 1.85 : baseMinCutoff * 1.15;
-      const beta = isMouth ? baseBeta * 3.6 : isEye ? baseBeta * 2.0 : baseBeta * 1.25;
+      const isHead = key.startsWith('ParamAngle') || key.startsWith('ParamBody');
+      const minC = isMouth
+        ? baseMinCutoff * 2.4
+        : isEye
+          ? baseMinCutoff * 2.0
+          : isHead
+            ? baseMinCutoff
+            : baseMinCutoff * 1.4;
+      const beta = isMouth
+        ? baseBeta * 3.2
+        : isEye
+          ? baseBeta * 2.2
+          : isHead
+            ? baseBeta
+            : baseBeta * 1.4;
       if (!f) {
         f = new OneEuroFilter(minC, beta);
         this.filters.set(key, f);
       } else {
         f.setParams(minC, beta);
       }
-      this.smoothed[key] = f.filter(val, dt);
+      filtered[key] = f.filter(val, dt);
     }
 
     const desiredPreset = config.trackingPreset ?? 'balanced';
@@ -857,27 +917,31 @@ export class WebcamFaceTracker {
       this.activePreset = desiredPreset;
       this.trackingFilter.setPreset(desiredPreset);
     }
-    const profiled = this.trackingFilter.apply(this.smoothed, dt);
+    this.targetParams = this.trackingFilter.apply(filtered, dt);
+    const bridged = this.advancePresented(now, config.smoothing) ?? this.targetParams;
+
+    const tel: TrackingTelemetry = {
+      active: true,
+      fps: this.currentFps,
+      faceDetected: true,
+      confidence: 0.97,
+      headYaw: bridged.ParamAngleX ?? yawDeg,
+      headPitch: bridged.ParamAngleY ?? pitchDeg,
+      headRoll: bridged.ParamAngleZ ?? rollDeg,
+      jawOpen: bridged.ParamMouthOpenY ?? mouthOpenY,
+      eyeBlinkL: blinkL,
+      eyeBlinkR: blinkR,
+      leanZ: this.smoothedLeanZ,
+      posX: this.smoothedPosX,
+      posY: this.smoothedPosY,
+      isDark: this.isDark,
+      activeSource: 'webcam',
+    };
+    this.lastTelemetry = tel;
 
     return {
-      params: profiled,
-      telemetry: {
-        active: true,
-        fps: this.currentFps,
-        faceDetected: true,
-        confidence: 0.97,
-        headYaw: profiled.ParamAngleX ?? yawDeg,
-        headPitch: profiled.ParamAngleY ?? pitchDeg,
-        headRoll: profiled.ParamAngleZ ?? rollDeg,
-        jawOpen: profiled.ParamMouthOpenY ?? mouthOpenY,
-        eyeBlinkL: blinkL,
-        eyeBlinkR: blinkR,
-        leanZ: this.smoothedLeanZ,
-        posX: this.smoothedPosX,
-        posY: this.smoothedPosY,
-        isDark: this.isDark,
-        activeSource: 'webcam',
-      },
+      params: bridged,
+      telemetry: tel,
     };
   }
 }

@@ -1761,39 +1761,58 @@ export class Live2DWebGLRenderer {
       id === 'mouth_teeth' ||
       id === 'mouth_tongue';
     const cavBounds = this.partMap.get('mouth_cavity')?.meta.bounds ?? b;
-    const mouthAnchorCx = cavBounds.x + cavBounds.w * 0.5;
-    const mouthAnchorTopY = cavBounds.y + cavBounds.h * 0.22;
+    const closedBounds = this.partMap.get('mouth_closed')?.meta.bounds;
+    const mouthAnchorCx = closedBounds ? closedBounds.x + closedBounds.w * 0.5 : cavBounds.x + cavBounds.w * 0.5;
+    const closedMouthLineY = closedBounds ? closedBounds.y + closedBounds.h * 0.5 : cavBounds.y + cavBounds.h * 0.45;
+    const closedMouthW = closedBounds ? closedBounds.w : cavBounds.w * 0.78;
+    const cavUpperLipY = cavBounds.y + cavBounds.h * 0.22;
+    // Anchor upper lip directly onto the closed neutral mouth line so opening drops the JAW DOWNWARD
+    // instead of jumping 8-14 px upward toward the nose!
+    const mouthDropAlignY = closedMouthLineY - cavUpperLipY - 1.5;
     const mouthW = Math.max(20, cavBounds.w);
     const mouthH = Math.max(16, cavBounds.h);
+    // Normalize open mouth size proportionally against each character's neutral closed mouth width
+    // (fixes oversized open mouth on Knight where cavBounds.w=69 vs closedBounds.w=46!)
+    const mouthPropScale = Math.min(1.0, (closedMouthW * 1.10) / mouthW);
 
     const smileAmt = Math.max(0, mouthForm);
     const frownAmt = Math.max(0, -mouthForm);
     const roundAmt = Math.min(1, mouthFunnel * 0.85 + mouthPucker * 0.95);
     const openWeight = Math.min(1, mouthOpen * 1.35);
 
-    const mouthScaleX = Math.max(
-      0.38,
-      0.76 + smileAmt * 0.36 - frownAmt * 0.06 - mouthFunnel * 0.26 - mouthPucker * 0.36
-    );
-    const mouthScaleY = Math.max(
-      0.16,
-      0.16 + Math.pow(mouthOpen, 0.86) * 0.92 + mouthFunnel * 0.18 + mouthShrug * 0.12 - mouthPucker * 0.14
-    );
-    const mouthShiftX = mouthX * 9.0;
+    const mouthScaleX =
+      mouthPropScale *
+      Math.max(
+        0.36,
+        0.70 + smileAmt * 0.26 - frownAmt * 0.06 - mouthFunnel * 0.24 - mouthPucker * 0.34
+      );
+    const mouthScaleY =
+      mouthPropScale *
+      Math.max(
+        0.14,
+        0.14 + Math.pow(mouthOpen, 0.92) * 0.74 + mouthFunnel * 0.14 + mouthShrug * 0.08 - mouthPucker * 0.12
+      );
+    const mouthShiftX = mouthX * 7.5;
 
     if (isOpenMouthPart) {
       this.mouthWarpDx.fill(0);
       this.mouthWarpDy.fill(0);
-      const cornerSmileY = -smileAmt * mouthH * 0.20;
-      const cornerFrownY = frownAmt * mouthH * 0.29;
-      const cornerRoundY = roundAmt * mouthH * 0.10;
-      const asymY = mouthSmileAsym * mouthH * 0.19;
-      const cornerOutX = smileAmt * mouthW * 0.06 - roundAmt * mouthW * 0.13;
+      const cornerSmileY = -smileAmt * mouthH * 0.11 * mouthPropScale;
+      const cornerFrownY = frownAmt * mouthH * 0.22 * mouthPropScale;
+      const cornerRoundY = roundAmt * mouthH * 0.08 * mouthPropScale;
+      const asymY = mouthSmileAsym * mouthH * 0.15 * mouthPropScale;
+      const cornerOutX = (smileAmt * mouthW * 0.05 - roundAmt * mouthW * 0.11) * mouthPropScale;
       const upperCenterArchY =
-        smileAmt * mouthH * 0.03 - frownAmt * mouthH * 0.23 - mouthShrug * mouthH * 0.17 - roundAmt * mouthH * 0.08;
-      const lowerFlareX = frownAmt * openWeight * mouthW * 0.14 - smileAmt * mouthW * 0.05 - roundAmt * mouthW * 0.08;
+        (smileAmt * mouthH * 0.04 - frownAmt * mouthH * 0.15 - mouthShrug * mouthH * 0.11 - roundAmt * mouthH * 0.05) *
+        mouthPropScale;
+      const lowerFlareX =
+        (frownAmt * openWeight * mouthW * 0.12 - smileAmt * mouthW * 0.04 - roundAmt * mouthW * 0.07) *
+        mouthPropScale;
       const lowerCenterLiftY =
-        -frownAmt * (1 - openWeight * 0.45) * mouthH * 0.15 + smileAmt * openWeight * mouthH * 0.05 + roundAmt * mouthH * 0.05;
+        (-frownAmt * (1 - openWeight * 0.45) * mouthH * 0.12 +
+          smileAmt * openWeight * mouthH * 0.04 +
+          roundAmt * mouthH * 0.04) *
+        mouthPropScale;
 
       this.mouthWarpDx[0] = -cornerOutX;
       this.mouthWarpDx[3] = cornerOutX;
@@ -1818,19 +1837,20 @@ export class Live2DWebGLRenderer {
 
       this.mouthWarpDx[12] = -lowerFlareX;
       this.mouthWarpDx[15] = lowerFlareX;
-      this.mouthWarpDy[12] = frownAmt * openWeight * mouthH * 0.08 + asymY * 0.15;
+      this.mouthWarpDy[12] = frownAmt * openWeight * mouthH * 0.08 * mouthPropScale + asymY * 0.15;
       this.mouthWarpDy[13] = lowerCenterLiftY;
       this.mouthWarpDy[14] = lowerCenterLiftY;
-      this.mouthWarpDy[15] = frownAmt * openWeight * mouthH * 0.08 - asymY * 0.15;
+      this.mouthWarpDy[15] = frownAmt * openWeight * mouthH * 0.08 * mouthPropScale - asymY * 0.15;
     }
 
     const evalOpenMouthPoint = (xIn: number, yIn: number): [number, number] => {
       const mu = Math.max(0, Math.min(1, (xIn - cavBounds.x) / mouthW));
       const mv = Math.max(0, Math.min(1, (yIn - cavBounds.y) / mouthH));
       const [wdx, wdy] = evalCubicWarpDelta(mu, mv, this.mouthWarpDx, this.mouthWarpDy);
-      let mx = mouthAnchorCx + (xIn - mouthAnchorCx) * mouthScaleX + wdx + mouthShiftX;
-      let my = mouthAnchorTopY + (yIn - mouthAnchorTopY) * mouthScaleY + wdy;
-      my -= mouthX * (mu - 0.5) * 4.2;
+      const cavCx = cavBounds.x + cavBounds.w * 0.5;
+      let mx = mouthAnchorCx + (xIn - cavCx) * mouthScaleX + wdx + mouthShiftX;
+      let my = cavUpperLipY + mouthDropAlignY + (yIn - cavUpperLipY) * mouthScaleY + wdy;
+      my -= mouthX * (mu - 0.5) * 3.5;
       return [mx, my];
     };
 
@@ -2208,13 +2228,22 @@ export class Live2DWebGLRenderer {
         [x, y] = applyHeadTransform(x, y, 0.76, 0.70, 0.05);
       } else if (id === 'mouth_pout') {
         const cx = b.x + b.w * 0.5;
-        const anchorY = b.y + b.h * 0.34;
-        const poutScaleX = Math.max(0.46, 0.68 + mouthFunnel * 0.40 - mouthPucker * 0.22 + smileAmt * 0.12);
-        const poutScaleY = Math.max(0.36, 0.42 + mouthOpen * 0.64 + mouthFunnel * 0.20 - mouthPucker * 0.16);
+        const poutUpperY = b.y + b.h * 0.24;
+        const poutAlignY = closedMouthLineY - poutUpperY - 1.5;
+        const poutPropScale = Math.min(1.0, (closedMouthW * 0.90) / Math.max(16, b.w));
+        const poutScaleX =
+          poutPropScale * Math.max(0.42, 0.58 + mouthFunnel * 0.32 - mouthPucker * 0.18 + smileAmt * 0.08);
+        const poutScaleY =
+          poutPropScale * Math.max(0.32, 0.34 + mouthOpen * 0.52 + mouthFunnel * 0.14 - mouthPucker * 0.12);
         const cornerCurve = evalBezierPath1D(u, 1.0, 0.0, 0.0, 1.0);
-        x = cx + (x - cx) * poutScaleX + mouthShiftX * 0.85;
-        y = anchorY + (y - anchorY) * poutScaleY - mouthForm * 3.2 * cornerCurve - mouthShrug * 2.0 * (1 - v);
-        y -= mouthSmileAsym * (u - 0.5) * 5.5;
+        x = mouthAnchorCx + (x - cx) * poutScaleX + mouthShiftX * 0.85;
+        y =
+          poutUpperY +
+          poutAlignY +
+          (y - poutUpperY) * poutScaleY -
+          mouthForm * 2.2 * cornerCurve -
+          mouthShrug * 1.4 * (1 - v);
+        y -= mouthSmileAsym * (u - 0.5) * 4.5;
         if (cheekActive) {
           const [cdx, cdy] = evalCheekDelta(bx0, by0);
           x += cdx * 0.35;

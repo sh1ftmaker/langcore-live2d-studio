@@ -849,9 +849,9 @@ export const TrackingDock: React.FC<TrackingDockProps> = ({
             label={t.smoothing}
             value={trackingConfig.smoothing}
             min={0.05}
-            max={0.85}
+            max={0.95}
             step={0.02}
-            defaultValue={0.26}
+            defaultValue={0.5}
             onChange={(v) => onChangeTrackingConfig({ smoothing: v })}
           />
           <StudioSlider

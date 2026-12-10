@@ -169,7 +169,7 @@ export function App() {
     trackerEngine: 'hybrid6dof',
     mirror: true,
     privacyMode: false,
-    smoothing: 0.26,
+    smoothing: 0.5,
     headSensitivity: 1.25,
     eyeSensitivity: 1.25,
     mouthSensitivity: 1.25,
@@ -235,6 +235,7 @@ export function App() {
   const bridgeRef = useRef<ExternalBridgeClient>(new ExternalBridgeClient());
   const lastReactionStageRef = useRef<string>('none');
   const pointerOnStageRef = useRef(false);
+  const webcamEaseRef = useRef(0);
   const lightRef = useRef<LightRigState>({ ...CHARACTER_LIGHT_PRESETS[getInitialCharacterId()] });
   const isDraggingOrbRef = useRef(false);
   const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
@@ -836,18 +837,32 @@ export function App() {
         latestTelemetry = mock.telemetry;
         allowAutoBlink = false;
         externalHeadActive = true;
+        webcamEaseRef.current = 1;
         Object.assign(working, mock.params);
         drawLandmarksOverlay(mock.landmarks, tCfg.privacyMode);
       } else if (mode === 'webcam' && trackerRef.current.isRunning()) {
         const { params: tracked, telemetry: tel } = trackerRef.current.step(tCfg);
         latestTelemetry = tel;
-        if (tracked && tel.faceDetected) {
-          allowAutoBlink = false;
-          externalHeadActive = true;
-          Object.assign(working, tracked);
+        // LivLiv smooth face ease-in (0.28s) / ease-out (0.45s) so avatar never snaps when entering/leaving frame!
+        const faceSeen = Boolean(tracked && tel.faceDetected);
+        webcamEaseRef.current = Math.max(
+          0,
+          Math.min(1, webcamEaseRef.current + (faceSeen ? dt / 0.28 : -dt / 0.45))
+        );
+        const k = webcamEaseRef.current * webcamEaseRef.current * (3 - 2 * webcamEaseRef.current);
+        if (tracked && k > 0.001) {
+          allowAutoBlink = !faceSeen;
+          externalHeadActive = faceSeen;
+          for (const [key, val] of Object.entries(tracked)) {
+            const id = key as ParamId;
+            if (typeof val === 'number') {
+              working[id] = lerp(working[id], val, k);
+            }
+          }
         }
         drawLandmarksOverlay(trackerRef.current.getLandmarks(), tCfg.privacyMode);
       } else if (mode === 'gamepad') {
+        webcamEaseRef.current = 0;
         const gp = gamepadRef.current.step(dt);
         if (gp.triggeredAction) {
           actionPlayerRef.current.play(gp.triggeredAction);
@@ -1024,11 +1039,14 @@ export function App() {
       const windY = ult.windY;
       physicsRef.current.setExternalWind(windX, windY);
 
+      const allowAutoBreath = !(mode === 'cursor' && tCfg.livelyIdle);
       const finalParams = physicsRef.current.update(
         dt,
         working,
         physicsConfigRef.current,
-        allowAutoBlink
+        allowAutoBlink,
+        0,
+        allowAutoBreath
       );
       liveParamsRef.current = finalParams;
 
