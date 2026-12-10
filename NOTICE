@@ -1,0 +1,22 @@
+LangCore Live2D Studio — Mixel Toolbox Integration Branch
+=========================================================
+
+This branch incorporates and adapts MIT-licensed modules and algorithms from:
+
+Mixel Toolbox (mixel-games/mixel-toolbox)
+https://github.com/mixel-games/mixel-toolbox
+Copyright (c) 2026 Mixel (mixel-games)
+Licensed under the MIT License
+
+Adapted components:
+- Commercial 3-phase asymmetric eyelid curtain blink engine & 0.25x slow-motion
+  inspection mode (packages/live2d-engine/src/blinkEnvelope.ts)
+- 16 expressive mood presets with intensity scaling, 12 full-channel procedural
+  motions, and 4 multi-act Showreels (packages/live2d-engine/src/presets.ts)
+- Multi-act autonomous idle choreographer (packages/live2d-engine/src/idleChoreographer.ts)
+- HSL heterochromia eye contacts, studio lighting presets, and translucent
+  brow-through-bangs rendering
+- Tight-silhouette & stage WebM/MP4 video recorder (apps/live2d-studio/src/utils/stageRecorder.ts)
+- Zero-key instant local 5-layer image background removal & rig decomposer
+  (packages/live2d-creator/src/localDecomposer.ts)
+- OBS Clean Browser Source URL mode (?clean=1&bg=chroma&mode=webcam)

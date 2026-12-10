@@ -1,5 +1,6 @@
 import type {
   AudioReactiveFrame,
+  EyeContactsConfig,
   LightRigState,
   Live2DPartMeta,
   ParamValues,
@@ -41,6 +42,8 @@ export interface RenderFXContext {
   cheekPokeL: number;
   cheekPokeR: number;
   dt: number;
+  eyeContacts?: EyeContactsConfig;
+  browThroughBangs?: boolean;
 }
 
 const VERT_SRC = `#version 300 es
@@ -106,9 +109,43 @@ uniform vec2 u_headAngle; // normalized (-1..1, -1..1)
 uniform float u_ultimate;
 uniform float u_audioBeat;
 uniform vec4 u_eqBands;
+uniform float u_hueShift;
+uniform float u_satScale;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outEmissive;
+
+vec3 adjustHueSat(vec3 rgb, float hueShiftRad, float satScale) {
+  float maxC = max(rgb.r, max(rgb.g, rgb.b));
+  float minC = min(rgb.r, min(rgb.g, rgb.b));
+  float delta = maxC - minC;
+  float l = 0.5 * (maxC + minC);
+  if (delta < 0.0001) return rgb;
+  float denom = max(0.0001, 1.0 - abs(2.0 * l - 1.0));
+  float s = clamp(delta / denom, 0.0, 1.0);
+  float h = 0.0;
+  if (maxC == rgb.r) {
+    h = mod((rgb.g - rgb.b) / delta, 6.0);
+  } else if (maxC == rgb.g) {
+    h = (rgb.b - rgb.r) / delta + 2.0;
+  } else {
+    h = (rgb.r - rgb.g) / delta + 4.0;
+  }
+  h = fract(h / 6.0 + hueShiftRad / 6.28318530718);
+  s = clamp(s * satScale, 0.0, 1.0);
+
+  float ch = (1.0 - abs(2.0 * l - 1.0)) * s;
+  float hp = h * 6.0;
+  float x = ch * (1.0 - abs(mod(hp, 2.0) - 1.0));
+  vec3 mRgb = hp < 1.0 ? vec3(ch, x, 0.0)
+            : hp < 2.0 ? vec3(x, ch, 0.0)
+            : hp < 3.0 ? vec3(0.0, ch, x)
+            : hp < 4.0 ? vec3(0.0, x, ch)
+            : hp < 5.0 ? vec3(x, 0.0, ch)
+                       : vec3(ch, 0.0, x);
+  float m = l - 0.5 * ch;
+  return clamp(mRgb + m, 0.0, 1.0);
+}
 
 void main() {
   if (u_mode == 1) {
@@ -187,6 +224,12 @@ void main() {
       float gloom = topGrad * u_gloomShadow * 0.62;
       c.rgb = mix(c.rgb, c.rgb * vec3(0.32, 0.28, 0.52), gloom);
     }
+  }
+
+  // 3.5. HSL Eye Color Contacts & Heterochromia (zero cost when neutral!)
+  if (abs(u_hueShift) > 0.001 || abs(u_satScale - 1.0) > 0.001) {
+    c.rgb = adjustHueSat(c.rgb, u_hueShift, u_satScale);
+    luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
   }
 
   // 4. 2.5D Pseudo-Normal Key Lighting, Silhouette Fresnel Rim & Per-Character Material Shaders
@@ -664,9 +707,14 @@ function linkProgram(gl: WebGL2RenderingContext, vertSrc: string, fragSrc: strin
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!url.startsWith('data:') && !url.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
-    img.onerror = (e) => reject(new Error(`Failed to load ${url}: ${String(e)}`));
+    img.onerror = (e) => {
+      const label = url.startsWith('data:') ? `${url.slice(0, 48)}...` : url;
+      reject(new Error(`Failed to load ${label}: ${String(e)}`));
+    };
     img.src = url;
   });
 }
@@ -818,6 +866,8 @@ export class Live2DWebGLRenderer {
   private uUltimate: WebGLUniformLocation | null = null;
   private uAudioBeat: WebGLUniformLocation | null = null;
   private uEqBands: WebGLUniformLocation | null = null;
+  private uHueShift: WebGLUniformLocation | null = null;
+  private uSatScale: WebGLUniformLocation | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -865,6 +915,8 @@ export class Live2DWebGLRenderer {
     this.uUltimate = gl.getUniformLocation(this.program, 'u_ultimate');
     this.uAudioBeat = gl.getUniformLocation(this.program, 'u_audioBeat');
     this.uEqBands = gl.getUniformLocation(this.program, 'u_eqBands');
+    this.uHueShift = gl.getUniformLocation(this.program, 'u_hueShift');
+    this.uSatScale = gl.getUniformLocation(this.program, 'u_satScale');
   }
 
   private ensureFramebuffers(w: number, h: number): void {
@@ -1042,7 +1094,7 @@ export class Live2DWebGLRenderer {
     if (inPart('hair_side_L', 10)) return { canvasX: cx, canvasY: cy, partId: 'hair_side_L' };
     if (inPart('hair_side_R', 10)) return { canvasX: cx, canvasY: cy, partId: 'hair_side_R' };
 
-    const bust = BUST_PROFILES[characterId];
+    const bust = BUST_PROFILES[characterId] ?? BUST_PROFILES.knight;
     if (Math.abs(cx - bust.cx) < bust.lobeDx + bust.rx * 0.85 && Math.abs(cy - bust.cy) < bust.ry * 0.95) {
       return { canvasX: cx, canvasY: cy, partId: 'bust' };
     }
@@ -2068,12 +2120,17 @@ export class Live2DWebGLRenderer {
     gloomShadow: number,
     mode: 0 | 1 | 2 | 3,
     offsetX = 0,
-    offsetY = 0
+    offsetY = 0,
+    hueShift = 0,
+    satScale = 1,
+    reuseBuffer = false
   ): void {
     const gl = this.gl;
 
     gl.bindBuffer(gl.ARRAY_BUFFER, part.vertexBuffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, part.deformedPositions);
+    if (!reuseBuffer) {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, part.deformedPositions);
+    }
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
@@ -2094,6 +2151,8 @@ export class Live2DWebGLRenderer {
     gl.uniform1f(this.uGloomShadow, gloomShadow);
     gl.uniform1i(this.uMode, mode);
     gl.uniform1i(this.uPartRole, part.role);
+    gl.uniform1f(this.uHueShift, hueShift);
+    gl.uniform1f(this.uSatScale, satScale);
 
     if (mode === 1) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, part.wireIndexBuffer);
@@ -2261,6 +2320,18 @@ export class Live2DWebGLRenderer {
       const st = states.get(part.meta.id)!;
       if (st.opacity <= 0.004) continue;
 
+      let hueShift = 0;
+      let satScale = 1;
+      if (fx.eyeContacts?.enabled) {
+        if (part.meta.id === 'eye_L_iris') {
+          hueShift = (fx.eyeContacts.leftHueDeg * Math.PI) / 180;
+          satScale = fx.eyeContacts.leftSat;
+        } else if (part.meta.id === 'eye_R_iris') {
+          hueShift = (fx.eyeContacts.rightHueDeg * Math.PI) / 180;
+          satScale = fx.eyeContacts.rightSat;
+        }
+      }
+
       if (part.meta.clipBy) {
         const maskPart = this.partMap.get(part.meta.clipBy);
         const maskState = maskPart ? states.get(maskPart.meta.id) : null;
@@ -2275,11 +2346,35 @@ export class Live2DWebGLRenderer {
           gl.colorMask(true, true, true, true);
           gl.stencilFunc(gl.EQUAL, 1, 0xff);
           gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-          this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
+          this.drawPartMesh(
+            part,
+            st.opacity,
+            st.ledGlow,
+            st.cheekBlush,
+            st.sparkleBoost,
+            st.gloomShadow,
+            0,
+            0,
+            0,
+            hueShift,
+            satScale
+          );
           gl.disable(gl.STENCIL_TEST);
         }
       } else {
-        this.drawPartMesh(part, st.opacity, st.ledGlow, st.cheekBlush, st.sparkleBoost, st.gloomShadow, 0);
+        this.drawPartMesh(
+          part,
+          st.opacity,
+          st.ledGlow,
+          st.cheekBlush,
+          st.sparkleBoost,
+          st.gloomShadow,
+          0,
+          0,
+          0,
+          hueShift,
+          satScale
+        );
       }
 
       // Anime Pass 1: Dynamic Forehead Cast Shadow from Bangs (angled live by Light Orb + Head Yaw!)
@@ -2328,14 +2423,27 @@ export class Live2DWebGLRenderer {
             this.drawPartMesh(tp, tst.opacity * 0.28, 0, 0, 0, 0, 0);
           }
         }
-        for (const bid of ['brow_R', 'brow_L']) {
-          const bp = this.partMap.get(bid);
-          const bst = bp ? states.get(bid) : null;
-          if (bp && bp.meta.visible && bst && bst.opacity > 0.02) {
-            this.drawPartMesh(bp, bst.opacity * 0.68, 0, 0, 0, 0, 0);
+        if (fx.browThroughBangs === undefined) {
+          for (const bid of ['brow_R', 'brow_L']) {
+            const bp = this.partMap.get(bid);
+            const bst = bp ? states.get(bid) : null;
+            if (bp && bp.meta.visible && bst && bst.opacity > 0.02) {
+              this.drawPartMesh(bp, bst.opacity * 0.68, 0, 0, 0, 0, 0);
+            }
           }
         }
         gl.disable(gl.STENCIL_TEST);
+      }
+    }
+
+    // Mixel Signature Translucent Brow-Through-Bangs Over-Pass (reuses already-uploaded brow buffers & textures)
+    if (fx.browThroughBangs) {
+      for (const bid of ['brow_R', 'brow_L']) {
+        const bp = this.partMap.get(bid);
+        const bst = bp ? states.get(bid) : null;
+        if (bp && bp.meta.visible && bst && bst.opacity > 0.004) {
+          this.drawPartMesh(bp, bst.opacity * 0.42, 0, 0, 0, 0, 0, 0, 0, 0, 1, true);
+        }
       }
     }
 

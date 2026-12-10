@@ -238,6 +238,41 @@ export interface RenderOptions {
   panY: number;
 }
 
+export type MixelMotionId =
+  | 'nod'
+  | 'shake_no'
+  | 'greet_bow'
+  | 'talk'
+  | 'tilt'
+  | 'gasp'
+  | 'laugh'
+  | 'shy_fidget'
+  | 'bounce'
+  | 'breeze'
+  | 'sigh'
+  | 'look_around';
+
+export type MixelShowreelId = 'stream_intro' | 'tsundere_skit' | 'starry_moment' | 'calm_interlude';
+
+export type MixelLightingPresetId = 'atelier' | 'sunset' | 'cyber' | 'bloodmoon' | 'pastel';
+
+export interface EyeContactsConfig {
+  enabled: boolean;
+  leftHueDeg: number;   // -180..180
+  leftSat: number;      // 0..2 (1 = neutral)
+  rightHueDeg: number;  // -180..180
+  rightSat: number;     // 0..2 (1 = neutral)
+}
+
+export interface MixelStudioConfig {
+  expressionIntensity: number; // 0..1.5
+  blinkSlowMo: boolean;        // 0.25x slow-motion blink inspection
+  autonomousIdleActs: boolean; // Multi-act IdleDirector
+  browThroughBangs: boolean;   // Translucent brow pass above bangs
+  lightingPreset: MixelLightingPresetId;
+  eyeContacts: EyeContactsConfig;
+}
+
 export const PARAM_DEFINITIONS: ParamDefinition[] = [
   // Head (Expanded Wide-Range 6-DoF Limits)
   { id: 'ParamAngleX', label: 'Angle X', labelZh: '左右转 (X)', group: 'head', min: -48, max: 48, defaultValue: 0, step: 0.5, unit: '°' },

@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, ZoomIn, ZoomOut, Sparkles, Sun } from 'lucide-react';
 import {
   createDefaultParams,
-  EXPRESSION_PRESETS,
+  PARAM_DEFINITIONS,
   STUDIO_CHARACTERS,
   type FaceTrackingConfig,
   type LightRigState,
+  type MixelLightingPresetId,
+  type MixelMotionId,
+  type MixelShowreelId,
+  type MixelStudioConfig,
   type ParamId,
   type ParamValues,
   type PhysicsConfig,
@@ -20,6 +24,18 @@ import { Live2DPhysicsEngine } from './engine/physics';
 import { Live2DWebGLRenderer } from './engine/webglRenderer';
 import { AudioLipSyncAnalyzer, WebcamFaceTracker } from './engine/faceTracker';
 import { FacialGestureDetector, UltimateDirector } from './engine/gestureTriggers';
+import { createBlinkDirector, stepBlinkDirector, triggerManualBlink } from './engine/mixelBlink';
+import {
+  MIXEL_EYE_CONTACT_PRESETS,
+  MIXEL_LIGHTING_PRESETS,
+  MIXEL_MOOD_PRESETS,
+  MixelIdleDirector,
+  MixelMotionPlayer,
+  MixelShowreelDirector,
+  resolveMixelExpression,
+} from './engine/mixelDirector';
+import { downloadRecording, StageVideoRecorder } from './engine/stageRecorder';
+import { decomposeImageToRigManifest } from './engine/localImageRig';
 import { TopToolbar } from './components/TopToolbar';
 import { TrackingDock } from './components/TrackingDock';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -84,8 +100,40 @@ const EXPRESSION_MOOD_TINTS: Record<string, [number, number, number]> = {
   smug: [1.03, 0.96, 1.06],
 };
 
+const PARAM_BOUNDS: Record<ParamId, [number, number]> = Object.fromEntries(
+  PARAM_DEFINITIONS.map((d) => [d.id, [d.min, d.max]])
+) as Record<ParamId, [number, number]>;
+
+function clampParam(id: ParamId, value: number): number {
+  const b = PARAM_BOUNDS[id];
+  return b ? Math.max(b[0], Math.min(b[1], value)) : value;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function getInitialQueryOptions(): {
+  clean: boolean;
+  bg: RenderOptions['backgroundStyle'];
+  mode: TrackingMode;
+} {
+  if (typeof window === 'undefined') {
+    return { clean: false, bg: 'stage', mode: 'cursor' };
+  }
+  const sp = new URLSearchParams(window.location.search);
+  const clean = sp.get('clean') === '1' || sp.get('obs') === '1';
+  const rawBg = sp.get('bg');
+  const bg: RenderOptions['backgroundStyle'] =
+    rawBg === 'stage' || rawBg === 'studio' || rawBg === 'dark' || rawBg === 'transparent' || rawBg === 'chroma'
+      ? rawBg
+      : 'stage';
+  const rawMode = sp.get('mode');
+  const mode: TrackingMode =
+    rawMode === 'webcam' || rawMode === 'demo' || rawMode === 'manual' || rawMode === 'cursor'
+      ? rawMode
+      : 'cursor';
+  return { clean, bg, mode };
 }
 
 function getIsMobileViewport(): boolean {
@@ -113,14 +161,17 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [trackingMode, setTrackingMode] = useState<TrackingMode>('cursor');
+  const initialQuery = getInitialQueryOptions();
+  const [cleanMode, setCleanMode] = useState<boolean>(initialQuery.clean);
+  const [customRigName, setCustomRigName] = useState<string | null>(null);
+  const [trackingMode, setTrackingMode] = useState<TrackingMode>(initialQuery.mode);
   const [activeExpressionId, setActiveExpressionId] = useState<string>('default');
   const [activeVowelId, setActiveVowelId] = useState<VowelPreset['id'] | null>('REST');
   const [renderOptions, setRenderOptions] = useState<RenderOptions>(() => ({
     showMeshWireframe: false,
     showPivots: false,
     showBounds: false,
-    backgroundStyle: 'stage',
+    backgroundStyle: initialQuery.bg,
     fxQuality: 'ultra',
     lightOrbVisible: false,
     particlesEnabled: true,
@@ -128,6 +179,26 @@ export function App() {
     panX: 0,
     panY: getIsMobileViewport() ? -0.02 : -0.06,
   }));
+
+  const [mixelConfig, setMixelConfig] = useState<MixelStudioConfig>({
+    expressionIntensity: 1.0,
+    blinkSlowMo: false,
+    autonomousIdleActs: true,
+    browThroughBangs: true,
+    lightingPreset: 'atelier',
+    eyeContacts: {
+      enabled: false,
+      leftHueDeg: 0,
+      leftSat: 1.0,
+      rightHueDeg: 0,
+      rightSat: 1.0,
+    },
+  });
+  const [activeMotionId, setActiveMotionId] = useState<MixelMotionId | null>(null);
+  const [activeShowreelId, setActiveShowreelId] = useState<MixelShowreelId | null>(null);
+  const [activeIdleActLabel, setActiveIdleActLabel] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingMs, setRecordingMs] = useState(0);
 
   const [physicsConfig, setPhysicsConfig] = useState<PhysicsConfig>({
     enabled: true,
@@ -197,6 +268,11 @@ export function App() {
   const audioRef = useRef<AudioLipSyncAnalyzer>(new AudioLipSyncAnalyzer());
   const gestureRef = useRef<FacialGestureDetector>(new FacialGestureDetector());
   const ultimateRef = useRef<UltimateDirector>(new UltimateDirector());
+  const blinkDirectorRef = useRef(createBlinkDirector(performance.now()));
+  const motionPlayerRef = useRef(new MixelMotionPlayer());
+  const showreelRef = useRef(new MixelShowreelDirector());
+  const idleDirectorRef = useRef(new MixelIdleDirector());
+  const recorderRef = useRef(new StageVideoRecorder());
   const lightRef = useRef<LightRigState>({ ...CHARACTER_LIGHT_PRESETS[getInitialCharacterId()] });
   const isDraggingOrbRef = useRef(false);
   const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
@@ -258,6 +334,8 @@ export function App() {
   trackingConfigRef.current = trackingConfig;
   const renderOptionsRef = useRef(renderOptions);
   renderOptionsRef.current = renderOptions;
+  const mixelConfigRef = useRef(mixelConfig);
+  mixelConfigRef.current = mixelConfig;
   const audioActiveRef = useRef(audioActive);
   audioActiveRef.current = audioActive;
 
@@ -303,6 +381,7 @@ export function App() {
       rendererRef.current = null;
       trackerRef.current.stop();
       audioRef.current.stop();
+      recorderRef.current.dispose();
     };
   }, []);
 
@@ -326,6 +405,7 @@ export function App() {
         if (cancelled) return;
 
         setManifest(data);
+        setCustomRigName(null);
         const initialParts: Record<string, { visible: boolean; opacity: number }> = {};
         for (const p of data.parts) {
           initialParts[p.id] = { visible: p.visible, opacity: p.opacity };
@@ -470,13 +550,62 @@ export function App() {
       setCharacter: (id: StudioCharacter['id']) => {
         setActiveCharacterId(id);
       },
-      setExpression: (id: string) => {
+      setExpression: (id: string, intensity?: number) => {
+        const effIntensity = intensity ?? mixelConfigRef.current.expressionIntensity;
         setActiveExpressionId(id);
         setActiveVowelId(null);
-        const preset = EXPRESSION_PRESETS.find((e) => e.id === id);
+        targetExprRef.current = resolveMixelExpression(id, effIntensity);
+      },
+      playMixelMotion: (id: MixelMotionId) => {
+        motionPlayerRef.current.play(id);
+        setActiveMotionId(id);
+      },
+      startShowreel: (id: MixelShowreelId) => {
+        showreelRef.current.start(id, {
+          onExpression: (exprId) => {
+            setActiveExpressionId(exprId);
+            setActiveVowelId(null);
+            targetExprRef.current = resolveMixelExpression(exprId, mixelConfigRef.current.expressionIntensity);
+          },
+          onMotion: (motionId) => {
+            motionPlayerRef.current.play(motionId);
+            setActiveMotionId(motionId);
+          },
+        });
+        setActiveShowreelId(id);
+      },
+      stopShowreel: () => {
+        showreelRef.current.stop();
+        setActiveShowreelId(null);
+      },
+      setEyeContacts: (presetId: string) => {
+        const preset = MIXEL_EYE_CONTACT_PRESETS.find((p) => p.id === presetId);
         if (preset) {
-          targetExprRef.current = { ...preset.params };
+          setMixelConfig((prev) => ({ ...prev, eyeContacts: { ...preset.config } }));
         }
+      },
+      setLightingPreset: (presetId: MixelLightingPresetId) => {
+        const lp = MIXEL_LIGHTING_PRESETS[presetId];
+        if (lp) {
+          lightRef.current = { ...lp.light };
+          setMixelConfig((prev) => ({ ...prev, lightingPreset: presetId }));
+        }
+      },
+      triggerTestBlink: (doubleBlink = false) => {
+        triggerManualBlink(blinkDirectorRef.current, doubleBlink);
+      },
+      setCleanMode: (clean: boolean) => {
+        setCleanMode(clean);
+      },
+      loadLocalSplitFromUrl: async (url: string, label = 'Custom Split') => {
+        const rig = await decomposeImageToRigManifest(url, label);
+        setManifest(rig);
+        setCustomRigName(label);
+        const nextParts: Record<string, { visible: boolean; opacity: number }> = {};
+        for (const p of rig.parts) nextParts[p.id] = { visible: p.visible, opacity: p.opacity };
+        setPartStates(nextParts);
+        physicsRef.current.reset();
+        await rendererRef.current?.loadRig(rig);
       },
       setParams: (patch: Partial<ParamValues>) => {
         setTrackingMode('manual');
@@ -732,6 +861,47 @@ export function App() {
         }
       }
 
+      // Mixel Showreel Director + 12 Procedural Motions + Multi-Act Autonomous Idle + 3-Phase Blink Curtain
+      const mixelCfg = mixelConfigRef.current;
+      showreelRef.current.step(dt * 1000);
+      const motionOut = motionPlayerRef.current.step(dt);
+      const isMotionOrUltBusy = Boolean(motionOut.activeId || showreelRef.current.activeId || ultimateRef.current.isActive());
+
+      if (motionOut.activeId) {
+        for (const [k, v] of Object.entries(motionOut.offsets)) {
+          const id = k as ParamId;
+          if (id === 'ParamEyeLOpen' || id === 'ParamEyeROpen') {
+            working[id] = Math.min(working[id], v as number);
+          } else {
+            working[id] = clampParam(id, working[id] + (v as number));
+          }
+        }
+      }
+
+      const idleActOut = idleDirectorRef.current.step(
+        dt,
+        mixelCfg.autonomousIdleActs && mode === 'cursor',
+        isMotionOrUltBusy
+      );
+      if (idleActOut.activeActLabel) {
+        for (const [k, v] of Object.entries(idleActOut.offsets)) {
+          const id = k as ParamId;
+          working[id] = clampParam(id, working[id] + (v as number));
+        }
+        working.ParamEyeLOpen = clampParam('ParamEyeLOpen', working.ParamEyeLOpen * idleActOut.eyeLMul);
+        working.ParamEyeROpen = clampParam('ParamEyeROpen', working.ParamEyeROpen * idleActOut.eyeRMul);
+      }
+
+      // Commercial 3-Phase Asymmetric Eyelid Curtain Blink Engine (replaces naive sine blink!)
+      const blinkSample = stepBlinkDirector(blinkDirectorRef.current, now, dt, {
+        enabled: physicsConfigRef.current.autoBlink && allowAutoBlink,
+        slowMoScale: mixelCfg.blinkSlowMo ? 0.25 : 1.0,
+      });
+      if (blinkSample.isBlinking) {
+        working.ParamEyeLOpen = clampParam('ParamEyeLOpen', working.ParamEyeLOpen * blinkSample.eyeLMul);
+        working.ParamEyeROpen = clampParam('ParamEyeROpen', working.ParamEyeROpen * blinkSample.eyeRMul);
+      }
+
       // 1-Click Per-Character Ultimate Choreography Timeline
       const ult = ultimateRef.current.step(dt);
       if (ult.active) {
@@ -752,21 +922,25 @@ export function App() {
 
       // Audio-Reactive 32-Band Spectrum + Beat Pulse (works for Mic OR Built-in Demo Synth Beat!)
       const audioReactive = audioRef.current.getReactiveFrame();
-      const combinedBeat = Math.min(1, audioReactive.beatPulse + ult.beatBoost * 0.75);
+      const combinedBeat = Math.min(
+        1,
+        audioReactive.beatPulse + ult.beatBoost * 0.75 + motionOut.bouncePulse + idleActOut.bouncePulse
+      );
       if (combinedBeat > 0.05) {
         physicsRef.current.injectBeat(combinedBeat);
       }
 
-      // Apply Ultimate updraft / swirling wind to true-gravity physics
-      const windX = ult.windX;
+      // Apply Ultimate + Mixel Motion/Idle Wind Gusts to true-gravity physics
+      const windX = ult.windX + motionOut.windAdd * 2.2 + idleActOut.windAdd * 1.8;
       const windY = ult.windY;
       physicsRef.current.setExternalWind(windX, windY);
 
+      // Mixel 3-phase blink director already applied blink envelope above -> pass allowAutoBlink=false to physics
       const finalParams = physicsRef.current.update(
         dt,
         working,
         physicsConfigRef.current,
-        allowAutoBlink
+        false
       );
       liveParamsRef.current = finalParams;
 
@@ -865,6 +1039,8 @@ export function App() {
         moodTint,
         cheekPokeL: cheekPokeRef.current.l,
         cheekPokeR: cheekPokeRef.current.r,
+        eyeContacts: mixelCfg.eyeContacts,
+        browThroughBangs: mixelCfg.browThroughBangs,
         dt,
       });
 
@@ -876,6 +1052,12 @@ export function App() {
           uiSyncAccum = 0;
           setUiParams({ ...finalParams });
           setUltimateActive(ultimateRef.current.isActive());
+          setActiveMotionId(motionPlayerRef.current.activeId);
+          setActiveShowreelId(showreelRef.current.activeId);
+          setActiveIdleActLabel(idleActOut.activeActLabel);
+          if (recorderRef.current.isRecording) {
+            setRecordingMs(recorderRef.current.elapsedMs);
+          }
           if (lightRef.current.autoOrbit && renderOptionsRef.current.lightOrbVisible) {
             setLightOrbUiPos({
               x: lightRef.current.x * 0.5 + 0.5,
@@ -952,11 +1134,147 @@ export function App() {
   const handleSelectExpression = useCallback((id: string) => {
     setActiveExpressionId(id);
     setActiveVowelId(null);
-    const preset = EXPRESSION_PRESETS.find((e) => e.id === id);
-    if (preset) {
-      targetExprRef.current = { ...preset.params };
-    }
+    targetExprRef.current = resolveMixelExpression(id, mixelConfigRef.current.expressionIntensity);
   }, []);
+
+  const handleChangeMixelConfig = useCallback((patch: Partial<MixelStudioConfig>) => {
+    setMixelConfig((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.expressionIntensity !== undefined) {
+        targetExprRef.current = resolveMixelExpression(activeExpressionRef.current, patch.expressionIntensity);
+      }
+      if (patch.lightingPreset && MIXEL_LIGHTING_PRESETS[patch.lightingPreset]) {
+        const lp = MIXEL_LIGHTING_PRESETS[patch.lightingPreset].light;
+        lightRef.current = { ...lp };
+        setLightOrbUiPos({ x: lp.x * 0.5 + 0.5, y: 0.5 - lp.y * 0.5, autoOrbit: lp.autoOrbit });
+      }
+      return next;
+    });
+  }, []);
+
+  const handlePlayMotion = useCallback((id: MixelMotionId) => {
+    motionPlayerRef.current.play(id);
+    setActiveMotionId(id);
+  }, []);
+
+  const handlePlayShowreel = useCallback((id: MixelShowreelId) => {
+    showreelRef.current.start(id, {
+      onExpression: (exprId) => {
+        setActiveExpressionId(exprId);
+        setActiveVowelId(null);
+        targetExprRef.current = resolveMixelExpression(exprId, mixelConfigRef.current.expressionIntensity);
+      },
+      onMotion: (motionId) => {
+        motionPlayerRef.current.play(motionId);
+        setActiveMotionId(motionId);
+      },
+    });
+    setActiveShowreelId(id);
+  }, []);
+
+  const handleStopShowreel = useCallback(() => {
+    showreelRef.current.stop();
+    setActiveShowreelId(null);
+  }, []);
+
+  const handleTestBlink = useCallback((doubleBlink = false) => {
+    triggerManualBlink(blinkDirectorRef.current, doubleBlink);
+  }, []);
+
+  const handleToggleRecord = useCallback(async () => {
+    if (recorderRef.current.isRecording) {
+      try {
+        const res = await recorderRef.current.stop();
+        setIsRecording(false);
+        setRecordingMs(0);
+        downloadRecording(res, `${customRigName ?? activeCharacterId}-mixel-${Date.now()}`);
+        showToast(`Saved ${res.ext.toUpperCase()} (${(res.durationMs / 1000).toFixed(1)}s)`);
+      } catch (err) {
+        setIsRecording(false);
+        showToast(err instanceof Error ? err.message : 'Recording failed');
+      }
+    } else if (canvasRef.current) {
+      try {
+        const info = recorderRef.current.start(canvasRef.current, { fps: 60, tightCrop: false });
+        setIsRecording(true);
+        setRecordingMs(0);
+        showToast(`Recording ${info.width}x${info.height} ${info.ext.toUpperCase()}...`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Recorder unavailable');
+      }
+    }
+  }, [activeCharacterId, customRigName, showToast]);
+
+  const handleUploadLocalImage = useCallback(
+    async (file: File) => {
+      try {
+        setLoading(true);
+        const rig = await decomposeImageToRigManifest(file, file.name.replace(/\.[^.]+$/, ''));
+        setManifest(rig);
+        setCustomRigName(rig.modelName);
+        const nextParts: Record<string, { visible: boolean; opacity: number }> = {};
+        for (const p of rig.parts) nextParts[p.id] = { visible: p.visible, opacity: p.opacity };
+        setPartStates(nextParts);
+        physicsRef.current.reset();
+        await rendererRef.current?.loadRig(rig);
+        showToast(`Zero-Key 5-Layer Rig Ready: ${rig.modelName}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Local split failed');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleCopyObsUrl = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('clean', '1');
+    url.searchParams.set('bg', 'chroma');
+    url.searchParams.set('mode', 'webcam');
+    url.searchParams.set('avatar', activeCharacterId);
+    void navigator.clipboard?.writeText(url.toString());
+    showToast('Copied OBS Browser Source URL (?clean=1&bg=chroma)');
+  }, [activeCharacterId, showToast]);
+
+  // Global hotkeys (1-9 Moods, B = Test Blink, H = Clean OBS Mode) + Ctrl+V Paste Image Local Split!
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'h' || e.key === 'H') {
+        setCleanMode((v) => !v);
+        return;
+      }
+      if (e.key === 'b' || e.key === 'B') {
+        triggerManualBlink(blinkDirectorRef.current, false);
+        return;
+      }
+      const mood = MIXEL_MOOD_PRESETS.find((m) => m.hotkey === e.key);
+      if (mood) {
+        handleSelectExpression(mood.id);
+      }
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) {
+            void handleUploadLocalImage(f);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [handleSelectExpression, handleUploadLocalImage]);
 
   const handleSelectVowel = useCallback((vowel: VowelPreset) => {
     setActiveVowelId(vowel.id);
@@ -1241,8 +1559,8 @@ export function App() {
 
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden select-none">
-      {/* Desktop Chrome (>= 1024px) */}
-      {!isMobile && (
+      {/* Desktop Chrome (>= 1024px) — Hidden cleanly in OBS Clean Mode (?clean=1 or hotkey H) */}
+      {!cleanMode && !isMobile && (
         <>
           <TopToolbar
             activeCharacterId={activeCharacterId}
@@ -1261,6 +1579,12 @@ export function App() {
             onToggleDemoBeat={handleToggleDemoBeat}
             onToggleLightOrb={handleToggleLightOrb}
             onCycleFxQuality={handleCycleFxQuality}
+            isRecording={isRecording}
+            recordingMs={recordingMs}
+            onToggleRecord={() => void handleToggleRecord()}
+            onUploadLocalImage={(file) => void handleUploadLocalImage(file)}
+            onCopyObsUrl={handleCopyObsUrl}
+            customRigName={customRigName}
           />
 
           <TrackingDock
@@ -1268,6 +1592,15 @@ export function App() {
             onSelectExpression={handleSelectExpression}
             activeVowelId={activeVowelId}
             onSelectVowel={handleSelectVowel}
+            mixelConfig={mixelConfig}
+            onChangeMixelConfig={handleChangeMixelConfig}
+            activeMotionId={activeMotionId}
+            onPlayMotion={handlePlayMotion}
+            activeShowreelId={activeShowreelId}
+            onPlayShowreel={handlePlayShowreel}
+            onStopShowreel={handleStopShowreel}
+            onTestBlink={handleTestBlink}
+            activeIdleActLabel={activeIdleActLabel}
             trackingConfig={trackingConfig}
             onChangeTrackingConfig={(patch) => setTrackingConfig((c) => ({ ...c, ...patch }))}
             telemetry={telemetry}
@@ -1303,7 +1636,7 @@ export function App() {
       )}
 
       {/* Mobile & Compact Tablet Chrome (< 1024px) */}
-      {isMobile && (
+      {!cleanMode && isMobile && (
         <MobileStudioChrome
           activeCharacterId={activeCharacterId}
           onSelectCharacter={setActiveCharacterId}
@@ -1324,6 +1657,19 @@ export function App() {
           onToggleDemoBeat={handleToggleDemoBeat}
           onToggleLightOrb={handleToggleLightOrb}
           onCycleFxQuality={handleCycleFxQuality}
+          isRecording={isRecording}
+          recordingMs={recordingMs}
+          onToggleRecord={() => void handleToggleRecord()}
+          onUploadLocalImage={(file) => void handleUploadLocalImage(file)}
+          onCopyObsUrl={handleCopyObsUrl}
+          mixelConfig={mixelConfig}
+          onChangeMixelConfig={handleChangeMixelConfig}
+          activeMotionId={activeMotionId}
+          onPlayMotion={handlePlayMotion}
+          activeShowreelId={activeShowreelId}
+          onPlayShowreel={handlePlayShowreel}
+          onStopShowreel={handleStopShowreel}
+          onTestBlink={handleTestBlink}
           activeExpressionId={activeExpressionId}
           onSelectExpression={handleSelectExpression}
           activeVowelId={activeVowelId}
@@ -1358,10 +1704,18 @@ export function App() {
         />
       )}
 
-      {/* Full-Bleed Live2D WebGL2 Stage (Mouse + Multi-Touch Pinch/Pan/Follow) */}
+      {/* Full-Bleed Live2D WebGL2 Stage (Mouse + Multi-Touch + Drag-and-Drop Zero-Key Image Split!) */}
       <main
         className={`relative w-full h-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing ${stageBgClass}`}
         style={stageBgStyle}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const f = e.dataTransfer?.files?.[0];
+          if (f && f.type.startsWith('image/')) {
+            void handleUploadLocalImage(f);
+          }
+        }}
         onWheel={handleStageWheel}
         onMouseDown={handleStageMouseDown}
         onMouseMove={handleStageMouseMove}
@@ -1447,7 +1801,7 @@ export function App() {
         )}
 
         {/* Desktop Floating Bottom Stage HUD Pill */}
-        {!isMobile && (
+        {!cleanMode && !isMobile && (
           <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 h-10 px-2 rounded-full hig-material flex items-center gap-1">
             <button
               type="button"

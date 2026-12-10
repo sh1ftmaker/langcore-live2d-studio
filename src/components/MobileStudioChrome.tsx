@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
+  Circle,
+  Clapperboard,
   Crosshair,
   Download,
   Eye,
@@ -8,6 +10,7 @@ import {
   FlipHorizontal2,
   Grid3X3,
   Hand,
+  ImagePlus,
   Layers,
   Lightbulb,
   Maximize2,
@@ -15,13 +18,16 @@ import {
   MicOff,
   Moon,
   Music,
+  Play,
   RotateCcw,
   Shield,
   Sliders,
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Square,
   Sun,
+  Tv,
   Video,
   VideoOff,
   Wind,
@@ -32,12 +38,14 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import {
-  EXPRESSION_PRESETS,
   PARAM_DEFINITIONS,
   STUDIO_CHARACTERS,
   VOWEL_PRESETS,
   type FaceTrackingConfig,
   type Live2DPartMeta,
+  type MixelMotionId,
+  type MixelShowreelId,
+  type MixelStudioConfig,
   type ParamGroupId,
   type ParamId,
   type ParamValues,
@@ -49,6 +57,12 @@ import {
   type TrackingTelemetry,
   type VowelPreset,
 } from '../types/live2d';
+import {
+  MIXEL_EYE_CONTACT_PRESETS,
+  MIXEL_MOOD_PRESETS,
+  MIXEL_MOTION_PRESETS,
+  MIXEL_SHOWREELS,
+} from '../engine/mixelDirector';
 import { StudioSlider } from './StudioSlider';
 import { useI18n } from '../i18n/translations';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -105,6 +119,42 @@ export interface MobileStudioChromeProps {
   physicsConfig: PhysicsConfig;
   onChangePhysics: (patch: Partial<PhysicsConfig>) => void;
   onExportRigJson: () => void;
+  // Mixel Lab controls
+  isRecording?: boolean;
+  recordingMs?: number;
+  onToggleRecord?: () => void;
+  onUploadLocalImage?: (file: File) => void;
+  onCopyObsUrl?: () => void;
+  mixelConfig?: MixelStudioConfig;
+  onChangeMixelConfig?: (patch: Partial<MixelStudioConfig>) => void;
+  activeMotionId?: MixelMotionId | null;
+  onPlayMotion?: (id: MixelMotionId) => void;
+  activeShowreelId?: MixelShowreelId | null;
+  onPlayShowreel?: (id: MixelShowreelId) => void;
+  onStopShowreel?: () => void;
+  onTestBlink?: (doubleBlink?: boolean) => void;
+}
+
+const DEFAULT_MOBILE_MIXEL_CONFIG: MixelStudioConfig = {
+  expressionIntensity: 1.0,
+  blinkSlowMo: false,
+  autonomousIdleActs: true,
+  browThroughBangs: true,
+  lightingPreset: 'atelier',
+  eyeContacts: {
+    enabled: false,
+    leftHueDeg: 0,
+    leftSat: 1.0,
+    rightHueDeg: 0,
+    rightSat: 1.0,
+  },
+};
+
+function formatMobileRecTime(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
 }
 
 const MODE_ITEMS: Array<{ id: TrackingMode; label: string; icon: React.ReactNode }> = [
@@ -234,12 +284,28 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
   physicsConfig,
   onChangePhysics,
   onExportRigJson,
+  isRecording = false,
+  recordingMs = 0,
+  onToggleRecord,
+  onUploadLocalImage,
+  onCopyObsUrl,
+  mixelConfig,
+  onChangeMixelConfig,
+  activeMotionId = null,
+  onPlayMotion,
+  activeShowreelId = null,
+  onPlayShowreel,
+  onStopShowreel,
+  onTestBlink,
 }) => {
-  const { t, getModeLabel, getPartLabel } = useI18n();
+  const { locale, t, getModeLabel, getPartLabel } = useI18n();
+  const isZh = locale === 'zh-CN' || locale === 'zh-TW';
+  const cfg: MixelStudioConfig = mixelConfig ?? DEFAULT_MOBILE_MIXEL_CONFIG;
   const [paramGroup, setParamGroup] = useState<ParamGroupId>('head');
   const [partFilter, setPartFilter] = useState<PartFilter>('all');
   const [previewPartId, setPreviewPartId] = useState<string | null>(null);
   const sheetDragStartY = useRef<number | null>(null);
+  const mobileFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentBgIdx = BG_CYCLE.findIndex((b) => b.id === renderOptions.backgroundStyle);
   const nextBg = BG_CYCLE[(currentBgIdx >= 0 ? currentBgIdx + 1 : 0) % BG_CYCLE.length];
@@ -317,6 +383,34 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onToggleRecord?.()}
+            aria-label={isZh ? '录制 60fps 视频' : 'Record 60fps Video'}
+            aria-pressed={isRecording}
+            className={`md3-interactive h-8.5 rounded-full flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+              isRecording ? 'px-2 animate-pulse' : 'w-8.5'
+            }`}
+            style={{
+              background: isRecording
+                ? 'rgba(239, 68, 68, 0.22)'
+                : 'var(--md-sys-color-surface-container)',
+              color: isRecording ? '#EF4444' : 'var(--md-sys-color-on-surface-variant)',
+              border: isRecording ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+            }}
+          >
+            {isRecording ? (
+              <>
+                <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                <span className="font-mono-num text-[10px] font-semibold leading-none">
+                  {formatMobileRecTime(recordingMs)}
+                </span>
+              </>
+            ) : (
+              <Circle className="w-3.5 h-3.5 fill-red-500/80 text-red-500" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() =>
@@ -781,14 +875,14 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                 </div>
 
                 <div className="grid grid-cols-4 gap-1.5">
-                  {EXPRESSION_PRESETS.map((preset) => {
+                  {MIXEL_MOOD_PRESETS.map((preset) => {
                     const active = activeExpressionId === preset.id;
                     return (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => onSelectExpression(preset.id)}
-                        className="md3-interactive h-10 px-1.5 rounded-[12px] text-[12px] font-medium cursor-pointer flex items-center justify-center truncate"
+                        className="md3-interactive h-9 px-1.5 rounded-[11px] text-[11px] font-medium cursor-pointer flex items-center justify-center gap-1 truncate"
                         style={{
                           background: active
                             ? 'var(--md-sys-color-primary-container)'
@@ -801,10 +895,223 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
                             : '1px solid var(--md-sys-color-outline-variant)',
                         }}
                       >
-                        {t.exprNames[preset.id] ?? preset.nameZh}
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ background: preset.accent }}
+                        />
+                        <span className="truncate">{isZh ? preset.nameZh : preset.name}</span>
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Mixel Showreels */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1">
+                    <Clapperboard className="w-3 h-3" />
+                    <span>{isZh ? 'Mixel 舞台剧场' : 'Mixel Showreels'}</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {MIXEL_SHOWREELS.map((reel) => {
+                      const active = activeShowreelId === reel.id;
+                      return (
+                        <button
+                          key={reel.id}
+                          type="button"
+                          onClick={() =>
+                            active ? onStopShowreel?.() : onPlayShowreel?.(reel.id)
+                          }
+                          className="md3-interactive h-9 px-2.5 rounded-[11px] text-[11.5px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer"
+                          style={{
+                            background: active
+                              ? 'var(--md-sys-color-primary-container)'
+                              : 'var(--md-sys-color-surface-container)',
+                            color: active
+                              ? 'var(--md-sys-color-on-primary-container)'
+                              : 'var(--md-sys-color-on-surface)',
+                            border: active
+                              ? '1px solid var(--md-sys-color-primary)'
+                              : '1px solid var(--md-sys-color-outline-variant)',
+                          }}
+                        >
+                          <span className="truncate">{isZh ? reel.labelZh : reel.label}</span>
+                          {active ? (
+                            <Square className="w-3 h-3 fill-current shrink-0" />
+                          ) : (
+                            <Play className="w-3 h-3 fill-current shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quick Motions Strip */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    {isZh ? '快捷动作' : 'Quick Motions'}
+                  </span>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                    {MIXEL_MOTION_PRESETS.map((m) => {
+                      const active = activeMotionId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => onPlayMotion?.(m.id)}
+                          className="md3-interactive h-8 px-2.5 rounded-full text-[11px] font-medium shrink-0 cursor-pointer whitespace-nowrap"
+                          style={{
+                            background: active
+                              ? 'var(--md-sys-color-secondary-container)'
+                              : 'var(--md-sys-color-surface-container)',
+                            color: active
+                              ? 'var(--md-sys-color-on-secondary-container)'
+                              : 'var(--md-sys-color-on-surface)',
+                            border: active
+                              ? '1px solid var(--md-sys-color-secondary)'
+                              : '1px solid var(--md-sys-color-outline-variant)',
+                          }}
+                        >
+                          {isZh ? m.labelZh : m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Test Blink & Eyelid Curtain Tools */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    {isZh ? '眨眼测试与工具' : 'Blink Test & Tools'}
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onTestBlink?.(false)}
+                      className="md3-interactive h-8.5 px-2 rounded-[10px] text-[11px] font-medium cursor-pointer truncate"
+                      style={{
+                        background: 'var(--md-sys-color-surface-container)',
+                        color: 'var(--md-sys-color-on-surface)',
+                        border: '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      {isZh ? '测试眨眼' : 'Test Blink'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTestBlink?.(true)}
+                      className="md3-interactive h-8.5 px-2 rounded-[10px] text-[11px] font-medium cursor-pointer truncate"
+                      style={{
+                        background: 'var(--md-sys-color-surface-container)',
+                        color: 'var(--md-sys-color-on-surface)',
+                        border: '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      {isZh ? '双连眨眼' : 'Double Blink'}
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={cfg.blinkSlowMo}
+                      onClick={() => onChangeMixelConfig?.({ blinkSlowMo: !cfg.blinkSlowMo })}
+                      className="md3-interactive h-8.5 px-2 rounded-[10px] text-[11px] font-semibold cursor-pointer truncate"
+                      style={{
+                        background: cfg.blinkSlowMo
+                          ? 'var(--md-sys-color-primary-container)'
+                          : 'var(--md-sys-color-surface-container)',
+                        color: cfg.blinkSlowMo
+                          ? 'var(--md-sys-color-on-primary-container)'
+                          : 'var(--md-sys-color-on-surface-variant)',
+                        border: cfg.blinkSlowMo
+                          ? '1px solid var(--md-sys-color-primary)'
+                          : '1px solid var(--md-sys-color-outline-variant)',
+                      }}
+                    >
+                      {isZh ? '0.25x 慢放' : '0.25x Slow-Mo'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Eye Contact Presets */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    {isZh ? '异瞳美瞳预设' : 'Eye Contact Presets'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MIXEL_EYE_CONTACT_PRESETS.map((preset) => {
+                      const active =
+                        cfg.eyeContacts.enabled === preset.config.enabled &&
+                        (!preset.config.enabled ||
+                          (cfg.eyeContacts.leftHueDeg === preset.config.leftHueDeg &&
+                            cfg.eyeContacts.rightHueDeg === preset.config.rightHueDeg));
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            onChangeMixelConfig?.({ eyeContacts: { ...preset.config } })
+                          }
+                          className="md3-interactive h-8 px-2.5 rounded-full text-[11px] font-medium cursor-pointer"
+                          style={{
+                            background: active
+                              ? 'var(--md-sys-color-primary-container)'
+                              : 'var(--md-sys-color-surface-container)',
+                            color: active
+                              ? 'var(--md-sys-color-on-primary-container)'
+                              : 'var(--md-sys-color-on-surface)',
+                            border: active
+                              ? '1px solid var(--md-sys-color-primary)'
+                              : '1px solid var(--md-sys-color-outline-variant)',
+                          }}
+                        >
+                          {isZh ? preset.labelZh : preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Zero-Key Local Image Split + OBS Browser Source Quick Row */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    ref={mobileFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        onUploadLocalImage?.(file);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => mobileFileInputRef.current?.click()}
+                    className="md3-interactive h-8.5 px-2.5 rounded-[10px] text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                    style={{
+                      background: 'var(--md-sys-color-surface-container)',
+                      color: 'var(--md-sys-color-on-surface)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isZh ? '本地立绘拆分' : 'Local Image'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCopyObsUrl?.()}
+                    className="md3-interactive h-8.5 px-2.5 rounded-[10px] text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                    style={{
+                      background: 'var(--md-sys-color-surface-container)',
+                      color: 'var(--md-sys-color-on-surface)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <Tv className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isZh ? '复制 OBS 链接' : 'Copy OBS URL'}</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-col gap-1.5">

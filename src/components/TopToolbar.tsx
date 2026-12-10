@@ -1,14 +1,18 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Camera,
+  Circle,
   Grid3X3,
+  ImagePlus,
   Lightbulb,
   MousePointer2,
   Moon,
   Music,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Sun,
+  Tv,
   Video,
   Layers,
   Zap,
@@ -35,6 +39,19 @@ export interface TopToolbarProps {
   onToggleDemoBeat?: () => void;
   onToggleLightOrb?: () => void;
   onCycleFxQuality?: () => void;
+  isRecording?: boolean;
+  recordingMs?: number;
+  onToggleRecord?: () => void;
+  onUploadLocalImage?: (file: File) => void;
+  onCopyObsUrl?: () => void;
+  customRigName?: string | null;
+}
+
+function formatRecordingTime(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
 }
 
 const MODE_ITEMS: Array<{ id: TrackingMode; label: string; icon: React.ReactNode }> = [
@@ -109,8 +126,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onToggleDemoBeat,
   onToggleLightOrb,
   onCycleFxQuality,
+  isRecording = false,
+  recordingMs = 0,
+  onToggleRecord,
+  onUploadLocalImage,
+  onCopyObsUrl,
+  customRigName = null,
 }) => {
-  const { t, getBgLabel, getModeLabel } = useI18n();
+  const { locale, t, getBgLabel, getModeLabel } = useI18n();
+  const isZh = locale === 'zh-CN' || locale === 'zh-TW';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentBgIdx = BG_CYCLE.findIndex((b) => b.id === renderOptions.backgroundStyle);
   const nextBg = BG_CYCLE[(currentBgIdx >= 0 ? currentBgIdx + 1 : 0) % BG_CYCLE.length];
   const activeCharMeta = t.charNames[activeCharacterId];
@@ -139,9 +164,26 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
   return (
     <header className="fixed top-3 left-3 right-3 z-30 h-13 px-2.5 rounded-[18px] hig-material flex items-center justify-between gap-2">
-      {/* Left: Minimal Studio Title + Avatar Switcher Pill */}
-      <div className="flex items-center gap-2 min-w-0 pl-1">
+      {/* Left: Minimal Studio Title + Mixel Lab Badge + Avatar Switcher Pill */}
+      <div className="flex items-center gap-1.5 min-w-0 pl-1">
         <BrandLinkWithGuide suffix={activeCharMeta.studioTitle.replace(/^LangCore\s*/i, '')} />
+        <a
+          href="../"
+          title="Back to Main Studio"
+          className="md3-interactive hidden lg:inline-flex items-center gap-1 h-6 px-2 rounded-full text-[10.5px] font-semibold tracking-tight whitespace-nowrap shrink-0"
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(139, 92, 246, 0.18) 100%)',
+            color: theme === 'dark' ? '#FDE68A' : '#6D28D9',
+            border:
+              theme === 'dark'
+                ? '1px solid rgba(251, 191, 36, 0.32)'
+                : '1px solid rgba(139, 92, 246, 0.3)',
+          }}
+        >
+          <Sparkles className="w-2.5 h-2.5 shrink-0" style={{ color: '#F59E0B' }} />
+          <span>Mixel Lab</span>
+        </a>
         <div
           role="tablist"
           aria-label="Avatar"
@@ -160,7 +202,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectCharacter(char.id)}
-                className="md3-interactive px-2 xl:px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
+                className="md3-interactive px-1.5 xl:px-2 2xl:px-2.5 py-1 rounded-full text-[11px] 2xl:text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
                 style={{
                   background: active ? 'var(--md-sys-color-primary-container)' : 'transparent',
                   color: active
@@ -173,6 +215,20 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             );
           })}
         </div>
+        {customRigName && (
+          <span
+            title={customRigName}
+            className="inline-flex items-center gap-1 h-6 px-2 max-w-[104px] rounded-full text-[10.5px] font-semibold shrink-0"
+            style={{
+              background: 'rgba(139, 92, 246, 0.14)',
+              color: theme === 'dark' ? '#DDD6FE' : '#5B21B6',
+              border: '1px solid rgba(139, 92, 246, 0.32)',
+            }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
+            <span className="truncate">{customRigName}</span>
+          </span>
+        )}
       </div>
 
       {/* Center: Segmented Mode Switcher */}
@@ -191,7 +247,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               key={item.id}
               type="button"
               onClick={() => onChangeMode(item.id)}
-              className="md3-interactive relative flex items-center gap-1.5 px-2.5 2xl:px-3.5 py-1.5 rounded-full text-[11.5px] 2xl:text-[12px] font-medium cursor-pointer whitespace-nowrap"
+              className="md3-interactive relative flex items-center gap-1 2xl:gap-1.5 px-2 xl:px-2.5 2xl:px-3.5 py-1.5 rounded-full text-[11px] 2xl:text-[12px] font-medium cursor-pointer whitespace-nowrap"
               style={{
                 background: active ? 'var(--md-sys-color-primary)' : 'transparent',
                 color: active
@@ -319,6 +375,91 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </button>
         </div>
 
+        {/* Mixel Studio Tools Capsule: Record 60fps + Local Image Split + OBS URL */}
+        <div
+          className="flex items-center p-0.5 rounded-full gap-0.5 shrink-0"
+          style={{
+            background: 'var(--md-sys-color-surface-container)',
+            border: '1px solid var(--md-sys-color-outline-variant)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => onToggleRecord?.()}
+            aria-label={isZh ? '录制 60fps 视频' : 'Record 60fps Video'}
+            aria-pressed={isRecording}
+            title={
+              isRecording
+                ? isZh
+                  ? '停止录制'
+                  : 'Stop Recording'
+                : isZh
+                  ? '录制 60fps 视频'
+                  : 'Record 60fps Video'
+            }
+            className={`md3-interactive h-7 rounded-full flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+              isRecording ? 'px-2 animate-pulse' : 'w-7'
+            }`}
+            style={{
+              background: isRecording ? 'rgba(239, 68, 68, 0.2)' : 'transparent',
+              color: isRecording ? '#EF4444' : 'var(--md-sys-color-on-surface-variant)',
+              border: isRecording ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+            }}
+          >
+            {isRecording ? (
+              <>
+                <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                <span className="font-mono-num text-[10.5px] font-semibold leading-none">
+                  {formatRecordingTime(recordingMs)}
+                </span>
+              </>
+            ) : (
+              <Circle className="w-3.5 h-3.5 fill-red-500/80 text-red-500" />
+            )}
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                onUploadLocalImage?.(file);
+              }
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            aria-label={isZh ? '本地立绘零配置拆分' : 'Zero-Key Local Image Split'}
+            title={isZh ? '本地立绘零配置拆分' : 'Zero-Key Local Image Split'}
+            className="md3-interactive w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+            style={{
+              background: 'transparent',
+              color: 'var(--md-sys-color-on-surface-variant)',
+            }}
+          >
+            <ImagePlus className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onCopyObsUrl?.()}
+            aria-label="Copy OBS Browser Source URL (?clean=1&bg=chroma)"
+            title="Copy OBS Browser Source URL (?clean=1&bg=chroma)"
+            className="md3-interactive w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+            style={{
+              background: 'transparent',
+              color: 'var(--md-sys-color-on-surface-variant)',
+            }}
+          >
+            <Tv className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() =>
@@ -344,7 +485,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           type="button"
           onClick={() => onChangeRenderOptions({ backgroundStyle: nextBg.id })}
-          className="md3-interactive flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-full text-[12px] font-medium cursor-pointer whitespace-nowrap"
+          className="md3-interactive flex items-center justify-center gap-1.5 h-8 w-8 2xl:w-auto 2xl:px-2.5 rounded-full text-[12px] font-medium cursor-pointer whitespace-nowrap"
           style={{
             background: 'var(--md-sys-color-surface-container)',
             color: 'var(--md-sys-color-on-surface-variant)',
@@ -353,7 +494,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           title={t.switchBg}
         >
           <Layers className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden xl:inline">{getBgLabel(renderOptions.backgroundStyle)}</span>
+          <span className="hidden 2xl:inline">{getBgLabel(renderOptions.backgroundStyle)}</span>
         </button>
 
         <button

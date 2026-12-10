@@ -1,8 +1,8 @@
-name: Deploy Live2D Studio (Main + LivLiv Tech Endpoint) to GitHub Pages
+name: Deploy Live2D Studio (Main + LivLiv + Mixel Endpoints) to GitHub Pages
 
 on:
   push:
-    branches: ["main", "feat/livliv-tech"]
+    branches: ["main", "feat/livliv-tech", "feat/mixel-toolbox"]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,12 @@ jobs:
           ref: feat/livliv-tech
           path: livliv-src
 
+      - name: Checkout feat/mixel-toolbox branch (/mixel/ endpoint)
+        uses: actions/checkout@v4
+        with:
+          ref: feat/mixel-toolbox
+          path: mixel-src
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -38,6 +44,7 @@ jobs:
           cache-dependency-path: |
             main-src/package-lock.json
             livliv-src/package-lock.json
+            mixel-src/package-lock.json
 
       - name: Build main studio (/)
         working-directory: main-src
@@ -51,12 +58,19 @@ jobs:
           npm ci
           npm run build
 
-      - name: Assemble combined Pages bundle
+      - name: Build Mixel Toolbox studio (/mixel/)
+        working-directory: mixel-src
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble combined 3-endpoint Pages bundle
         run: |
           rm -rf pages-out
-          mkdir -p pages-out/livliv
+          mkdir -p pages-out/livliv pages-out/mixel
           cp -R main-src/dist/. pages-out/
           cp -R livliv-src/dist/. pages-out/livliv/
+          cp -R mixel-src/dist/. pages-out/mixel/
           find pages-out -name '.DS_Store' -delete
           touch pages-out/.nojekyll
 
