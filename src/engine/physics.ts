@@ -551,9 +551,9 @@ export class Live2DPhysicsEngine {
 
     // 4. Rotational Pendulum & Soft-Body Physics3 Simulation
     if (config.enabled) {
-      // Filtered raw velocities (clamped against single-frame slider jumps / dt spikes)
-      const alphaV = 1 - Math.exp(-dt * 28);
-      const alphaA = 1 - Math.exp(-dt * 20);
+      // Silky derivative low-pass filters (eliminates webcam micro-jitter while preserving full juicy swing!)
+      const alphaV = 1 - Math.exp(-dt * 14);
+      const alphaA = 1 - Math.exp(-dt * 9.5);
 
       const rawVx = clamp((out.ParamAngleX - this.prevAngleX) / dt, -260, 260);
       const rawVy = clamp((out.ParamAngleY - this.prevAngleY) / dt, -260, 260);

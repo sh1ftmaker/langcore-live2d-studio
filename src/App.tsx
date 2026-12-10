@@ -152,7 +152,7 @@ export function App() {
     trackerEngine: 'hybrid6dof',
     mirror: true,
     privacyMode: false,
-    smoothing: 0.26,
+    smoothing: 0.5,
     headSensitivity: 1.25,
     eyeSensitivity: 1.25,
     mouthSensitivity: 1.25,
@@ -202,6 +202,7 @@ export function App() {
   const cheekPokeRef = useRef<{ l: number; r: number }>({ l: 0, r: 0 });
   const leanZoomRef = useRef(0);
   const headPosPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const webcamEaseRef = useRef(0);
   const prevPointerRef = useRef<{ x: number; y: number; t: number }>({ x: 0, y: 0, t: 0 });
   const activeCharacterRef = useRef<StudioCharacter['id']>(activeCharacterId);
   activeCharacterRef.current = activeCharacterId;
@@ -345,7 +346,10 @@ export function App() {
         });
 
         if (rendererRef.current) {
-          await rendererRef.current.loadRig(data);
+          await Promise.all([
+            rendererRef.current.loadRig(data),
+            rendererRef.current.loadOptionalStageImage(`./backgrounds/${activeCharacterId}.jpg?v=20261209nb3`),
+          ]);
         }
         if (!cancelled) {
           setLoading(false);
@@ -692,14 +696,27 @@ export function App() {
           trackingConfigRef.current
         );
         latestTelemetry = tel;
-        if (tracked && tel.faceDetected) {
-          allowAutoBlink = false;
-          Object.assign(working, tracked);
+        const faceSeen = Boolean(tracked && tel.faceDetected);
+        webcamEaseRef.current = Math.max(
+          0,
+          Math.min(1, webcamEaseRef.current + (faceSeen ? dt / 0.28 : -dt / 0.45))
+        );
+        const k = webcamEaseRef.current * webcamEaseRef.current * (3 - 2 * webcamEaseRef.current);
+        if (tracked && k > 0.001) {
+          allowAutoBlink = !faceSeen;
+          for (const [key, val] of Object.entries(tracked)) {
+            const id = key as ParamId;
+            if (typeof val === 'number') {
+              working[id] = lerp(working[id], val, k);
+            }
+          }
         }
         drawLandmarksOverlay(
           trackerRef.current.getLandmarks(),
           trackingConfigRef.current.privacyMode
         );
+      } else {
+        webcamEaseRef.current = 0;
       }
 
       if (audioActiveRef.current) {

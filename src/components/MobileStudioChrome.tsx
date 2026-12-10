@@ -439,17 +439,15 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = ({
         })}
       </div>
 
-      {/* 1.6 Compact Floating Ultimate Pill (Top-Right below top bar, shifts below PiP if webcam is active) */}
+      {/* 1.6 Compact Floating Ultimate Pill (Placed cleanly on Row 2 below Avatar Switcher, never overlapping!) */}
       <button
         type="button"
         onClick={() => onTriggerUltimate?.()}
         aria-pressed={ultimateActive}
         title={t.ultimateBtn[activeCharacterId]}
-        className="fixed right-2.5 z-20 md3-interactive h-8 px-2.5 max-w-[132px] rounded-full hig-material flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-all duration-200"
+        className="fixed left-2.5 z-20 md3-interactive h-8 px-3 max-w-[168px] rounded-full hig-material flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer transition-all duration-200"
         style={{
-          top: showPiP
-            ? `calc(max(8px, env(safe-area-inset-top)) + ${pipExpanded ? 136 : 124}px)`
-            : 'calc(max(8px, env(safe-area-inset-top)) + 56px)',
+          top: 'calc(max(8px, env(safe-area-inset-top)) + 96px)',
           background: ultimateActive
             ? `linear-gradient(135deg, ${ultimateAccent.primary} 0%, ${ultimateAccent.end} 100%)`
             : undefined,
