@@ -359,6 +359,7 @@ uniform float u_ultimate;
 uniform vec3 u_moodTint;
 uniform sampler2D u_stageTex;
 uniform float u_hasStageTex;
+uniform vec2 u_stageTexSize;
 
 out vec4 outColor;
 
@@ -512,11 +513,20 @@ void main() {
     }
   }
 
-  // Optional custom dropped-in stage image texture blended cleanly with parallax
+  // Optional custom Nano Banana 3 stage image texture with aspect-ratio COVER fit + head parallax!
   if (u_hasStageTex > 0.5) {
-    vec2 texUv = clamp((uv - 0.5) * 0.94 + 0.5 + par * 0.45, 0.0, 1.0);
+    float viewAsp = u_viewportSize.x / max(1.0, u_viewportSize.y);
+    float imgAsp = u_stageTexSize.x / max(1.0, u_stageTexSize.y);
+    vec2 coverScale = viewAsp > imgAsp
+      ? vec2(1.0, imgAsp / viewAsp)
+      : vec2(viewAsp / imgAsp, 1.0);
+    // Zoom in ~6% (0.94) so subtle head parallax never hits edges
+    vec2 centered = (uv - 0.5) * coverScale * 0.94 + par * 0.35;
+    vec2 texUv = clamp(centered + 0.5, 0.002, 0.998);
     vec3 imgCol = texture(u_stageTex, vec2(texUv.x, 1.0 - texUv.y)).rgb;
-    col = mix(col, imgCol, 0.86);
+    // Keep illustrated NB3 artwork crisp while layering live audio-bass & ultimate glow pulse
+    imgCol *= (0.94 + u_audioBass * 0.08 + u_ultimate * 0.16);
+    col = mix(col, imgCol, 0.91);
   }
 
   // Subtle mood tint & gentle outer cinema vignette (keeps center crisp for avatar!)
@@ -774,6 +784,7 @@ export class Live2DWebGLRenderer {
   private emptyVao: WebGLVertexArrayObject;
   private stageTex: WebGLTexture | null = null;
   private hasStageTex = false;
+  private stageTexSize: [number, number] = [1920, 1080];
 
   // Offscreen FBOs for Multi-Pass MRT + Selective Emissive Bloom
   private fboW = 0;
@@ -1098,6 +1109,7 @@ export class Live2DWebGLRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       this.stageTex = tex;
+      this.stageTexSize = [img.naturalWidth || img.width || 1920, img.naturalHeight || img.height || 1080];
       this.hasStageTex = true;
     } catch {
       this.hasStageTex = false;
@@ -2539,6 +2551,11 @@ export class Live2DWebGLRenderer {
       gl.uniform1f(gl.getUniformLocation(this.stageProgram, 'u_ultimate'), fx.ultimateIntensity);
       gl.uniform3f(gl.getUniformLocation(this.stageProgram, 'u_moodTint'), fx.moodTint[0], fx.moodTint[1], fx.moodTint[2]);
       gl.uniform1f(gl.getUniformLocation(this.stageProgram, 'u_hasStageTex'), this.hasStageTex ? 1.0 : 0.0);
+      gl.uniform2f(
+        gl.getUniformLocation(this.stageProgram, 'u_stageTexSize'),
+        this.stageTexSize[0],
+        this.stageTexSize[1]
+      );
       if (this.stageTex) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.stageTex);

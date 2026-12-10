@@ -386,7 +386,10 @@ export function App() {
         });
 
         if (rendererRef.current) {
-          await rendererRef.current.loadRig(data);
+          await Promise.all([
+            rendererRef.current.loadRig(data),
+            rendererRef.current.loadOptionalStageImage(`./backgrounds/${activeCharacterId}.jpg?v=20261209nb3`),
+          ]);
         }
         if (!cancelled) {
           setLoading(false);
